@@ -99,7 +99,6 @@ Hotkey Default:
 - Ctrl+Alt+V : Live Voice AI (Bicara terus-menerus)
 - Ctrl+Alt+D : Dikte suara langsung ke kursor aktif
 - Ctrl+Alt+C : Ask AI popup cepat
-- Alt+C      : Buka Tab Chat AI
 - Esc        : Hentikan / Tutup overlay aktif
 "@
 Set-Content -Path $InstallNotePath -Value $InstallNote -Encoding UTF8

@@ -1,6 +1,9 @@
 name: Release Cloud
 
 on:
+  push:
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
       tag:
@@ -24,7 +27,7 @@ jobs:
       - name: Resolve release version
         shell: pwsh
         run: |
-          $tag = "${{ github.event.inputs.tag }}"
+          $tag = "${{ github.event.inputs.tag || github.ref_name }}"
           if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "v0.2.0" }
           $ver = $tag -replace '^v', ''
           "RELEASE_TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
