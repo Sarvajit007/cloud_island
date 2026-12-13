@@ -68,6 +68,9 @@ fn default_hotkey_ask() -> String {
 fn default_hotkey_chat() -> String {
     "Alt+C".to_string()
 }
+fn default_notch_background_image() -> String {
+    String::new()
+}
 fn default_hotkey_screen_ai() -> String {
     "Ctrl+Alt+Z".to_string()
 }
@@ -144,7 +147,10 @@ pub struct Settings {
     pub companion_mode: String,
     #[serde(default = "default_companion_sleeps")]
     pub companion_sleeps: String,
-    #[serde(default = "default_focus_minutes", deserialize_with = "de_i32_from_num")]
+    #[serde(
+        default = "default_focus_minutes",
+        deserialize_with = "de_i32_from_num"
+    )]
     pub focus_minutes: i32,
     #[serde(default)]
     pub hidden_limits: Vec<String>,
@@ -166,6 +172,8 @@ pub struct Settings {
     pub dn_stt_enabled: bool,
     #[serde(default = "default_true")]
     pub dn_extras_ai: bool,
+    #[serde(default = "default_notch_background_image")]
+    pub notch_background_image: String,
     #[serde(default = "default_hotkey_voice")]
     pub hotkey_voice: String,
     #[serde(default = "default_hotkey_dictate")]
@@ -202,6 +210,12 @@ pub struct Settings {
     pub dn_openai_key: String,
     #[serde(default)]
     pub dn_openai_model: String,
+    #[serde(default)]
+    pub dn_manus_key_sealed: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub dn_manus_key: String,
+    #[serde(default)]
+    pub dn_manus_profile: String,
     #[serde(default = "default_ai_primary_provider")]
     pub dn_ai_primary_provider: String,
     #[serde(default = "default_ai_access_mode")]
@@ -247,6 +261,7 @@ impl Default for Settings {
             tts_voice: default_tts_voice(),
             dn_stt_enabled: true,
             dn_extras_ai: true,
+            notch_background_image: default_notch_background_image(),
             hotkey_voice: default_hotkey_voice(),
             hotkey_dictate: default_hotkey_dictate(),
             hotkey_ask: default_hotkey_ask(),
@@ -265,6 +280,9 @@ impl Default for Settings {
             dn_openai_key_sealed: String::new(),
             dn_openai_key: String::new(),
             dn_openai_model: String::new(),
+            dn_manus_key_sealed: String::new(),
+            dn_manus_key: String::new(),
+            dn_manus_profile: String::new(),
             dn_ai_primary_provider: default_ai_primary_provider(),
             dn_ai_access_mode: default_ai_access_mode(),
             extra: HashMap::new(),
@@ -279,12 +297,19 @@ impl Settings {
                 parsed
             } else {
                 // Field-by-field fallback so one legacy/malformed key never resets all toggles
-                let mut cur = serde_json::to_value(Settings::default()).unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
+                let mut cur = serde_json::to_value(Settings::default())
+                    .unwrap_or_else(|_| Value::Object(serde_json::Map::new()));
                 if let Some(cur_obj) = cur.as_object_mut() {
                     for (k, val) in obj {
                         let fixed = if k == "focusMinutes" {
                             val.as_f64()
-                                .map(|f| Value::from(if f.is_finite() && f > 0.0 { f.round().max(1.0) as i32 } else { 25 }))
+                                .map(|f| {
+                                    Value::from(if f.is_finite() && f > 0.0 {
+                                        f.round().max(1.0) as i32
+                                    } else {
+                                        25
+                                    })
+                                })
                                 .unwrap_or_else(|| Value::from(25))
                         } else {
                             val.clone()
@@ -324,10 +349,16 @@ impl Settings {
         if self.focus_minutes <= 0 {
             self.focus_minutes = 25;
         }
-        match self.dn_ai_primary_provider.trim().to_ascii_lowercase().as_str() {
+        match self
+            .dn_ai_primary_provider
+            .trim()
+            .to_ascii_lowercase()
+            .as_str()
+        {
             "router" => self.dn_ai_primary_provider = "router".to_string(),
             "gemini" => self.dn_ai_primary_provider = "gemini".to_string(),
             "openai" => self.dn_ai_primary_provider = "openai".to_string(),
+            "manus" => self.dn_ai_primary_provider = "manus".to_string(),
             _ => self.dn_ai_primary_provider = "auto".to_string(),
         }
         if self.avatar.is_empty() {
@@ -336,10 +367,18 @@ impl Settings {
         if self.notch_style == "glass" {
             self.hide_in_screenshots = true;
         }
-        if self.dn_router_voice_model.trim().eq_ignore_ascii_case("voice") {
+        if self
+            .dn_router_voice_model
+            .trim()
+            .eq_ignore_ascii_case("voice")
+        {
             self.dn_router_voice_model.clear();
         }
-        if self.dn_router_convo_model.trim().eq_ignore_ascii_case("voice") {
+        if self
+            .dn_router_convo_model
+            .trim()
+            .eq_ignore_ascii_case("voice")
+        {
             self.dn_router_convo_model.clear();
         }
         if self.hotkey_voice.trim().is_empty() {
@@ -746,6 +785,17 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn manus_provider_settings_are_migrated_and_default_profile_is_empty() {
+        let s = Settings::from_value(&json!({
+            "dnAiPrimaryProvider": "MANUS",
+            "dnManusProfile": "max"
+        }));
+        assert_eq!(s.dn_ai_primary_provider, "manus");
+        assert_eq!(s.dn_manus_profile, "max");
+        assert!(Settings::default().dn_manus_profile.is_empty());
+    }
+
+    #[test]
     fn settings_from_value_accepts_float_focus_minutes_without_resetting_toggles() {
         let s = Settings::from_value(&json!({
             "focusMinutes": 0.16666666666666666,
@@ -774,8 +824,13 @@ mod tests {
     #[test]
     fn fresh_install_leaves_router_url_empty() {
         assert!(Settings::default().dn_router_base_url.is_empty());
-        assert!(Settings::from_value(&json!({})).dn_router_base_url.is_empty());
-        assert_eq!(Settings::from_value(&json!({})).dn_ai_primary_provider, "auto");
+        assert!(Settings::from_value(&json!({}))
+            .dn_router_base_url
+            .is_empty());
+        assert_eq!(
+            Settings::from_value(&json!({})).dn_ai_primary_provider,
+            "auto"
+        );
     }
 
     #[test]
@@ -785,7 +840,10 @@ mod tests {
         assert!(!Settings::from_value(&json!({ "timeFormat": "12h" })).is_24h());
         assert!(Settings::from_value(&json!({ "timeFormat": "invalid" })).is_24h());
 
-        let dt = chrono::Local.with_ymd_and_hms(2026, 11, 28, 14, 5, 0).single().unwrap();
+        let dt = chrono::Local
+            .with_ymd_and_hms(2026, 11, 28, 14, 5, 0)
+            .single()
+            .unwrap();
         assert_eq!(format_time_local(&dt, true), "14:05");
         assert_eq!(format_time_local(&dt, false), "2:05 PM");
         assert_eq!(format_clock_parts(&dt, true), ("14:05".to_string(), None));
@@ -808,15 +866,15 @@ mod tests {
         assert_eq!(Settings::from_value(&json!({})).ui_language, "en");
         assert!(!Settings::from_value(&json!({})).is_id());
         assert!(Settings::from_value(&json!({ "uiLanguage": "id" })).is_id());
-        assert_eq!(Settings::from_value(&json!({ "uiLanguage": "fr" })).ui_language, "fr");
+        assert_eq!(
+            Settings::from_value(&json!({ "uiLanguage": "fr" })).ui_language,
+            "fr"
+        );
         assert_eq!(
             Settings::from_value(&json!({ "uiLanguage": "es" })).language_name(),
             "Spanish"
         );
-        assert_eq!(
-            Settings::from_value(&json!({})).language_name(),
-            "English"
-        );
+        assert_eq!(Settings::from_value(&json!({})).language_name(), "English");
         assert_eq!(
             Settings::from_value(&json!({ "uiLanguage": "invalid" })).ui_language,
             "en"

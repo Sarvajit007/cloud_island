@@ -18,7 +18,6 @@ pub const HOTKEY_COMMAND: i32 = 1;
 pub const HOTKEY_DICTATE: i32 = 2;
 pub const HOTKEY_ESCAPE: i32 = 3;
 pub const HOTKEY_LIVE: i32 = 4;
-pub const HOTKEY_CHAT: i32 = 5;
 pub const HOTKEY_SCREEN_AI: i32 = 6;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,7 +25,6 @@ pub struct HotkeyBindings {
     pub voice: String,
     pub dictate: String,
     pub ask: String,
-    pub chat: String,
     pub screen_ai: String,
 }
 
@@ -36,7 +34,6 @@ impl Default for HotkeyBindings {
             voice: "Ctrl+Alt+V".to_string(),
             dictate: "Ctrl+Alt+D".to_string(),
             ask: "Ctrl+Alt+C".to_string(),
-            chat: "Alt+C".to_string(),
             screen_ai: "Ctrl+Alt+Z".to_string(),
         }
     }
@@ -49,7 +46,6 @@ impl HotkeyBindings {
             voice: if s.hotkey_voice.trim().is_empty() { def.voice } else { s.hotkey_voice.clone() },
             dictate: if s.hotkey_dictate.trim().is_empty() { def.dictate } else { s.hotkey_dictate.clone() },
             ask: if s.hotkey_ask.trim().is_empty() { def.ask } else { s.hotkey_ask.clone() },
-            chat: if s.hotkey_chat.trim().is_empty() { def.chat } else { s.hotkey_chat.clone() },
             screen_ai: if s.hotkey_screen_ai.trim().is_empty() { def.screen_ai } else { s.hotkey_screen_ai.clone() },
         }
     }
@@ -234,7 +230,6 @@ unsafe fn register_hotkey_bindings(b: &HotkeyBindings) -> Vec<String> {
     let entries = [
         (HOTKEY_COMMAND, b.voice.as_str(), "Voice AI"),
         (HOTKEY_DICTATE, b.dictate.as_str(), "Dikte"),
-        (HOTKEY_CHAT, b.chat.as_str(), "Chat AI"),
         (HOTKEY_LIVE, b.ask.as_str(), "Ask AI"),
         (HOTKEY_SCREEN_AI, b.screen_ai.as_str(), "Layar ke AI"),
     ];
@@ -253,7 +248,6 @@ unsafe fn register_hotkey_bindings(b: &HotkeyBindings) -> Vec<String> {
 unsafe fn unregister_action_hotkeys() {
     UnregisterHotKey(std::ptr::null_mut(), HOTKEY_COMMAND);
     UnregisterHotKey(std::ptr::null_mut(), HOTKEY_DICTATE);
-    UnregisterHotKey(std::ptr::null_mut(), HOTKEY_CHAT);
     UnregisterHotKey(std::ptr::null_mut(), HOTKEY_LIVE);
     UnregisterHotKey(std::ptr::null_mut(), HOTKEY_SCREEN_AI);
 }
@@ -474,10 +468,6 @@ impl HotkeyManager {
                                 ui.send(UiEvent::HotkeyPttAbort {
                                     mode: PttAbortReason::User,
                                 });
-                            }
-                            HOTKEY_CHAT => {
-                                crate::backend::logfile::append("[hotkey] chat -> open chat");
-                                ui.send(UiEvent::HotkeyOpenChat);
                             }
                             HOTKEY_LIVE => {
                                 crate::backend::logfile::append("[hotkey] ask -> open ask");

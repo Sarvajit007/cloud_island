@@ -146,7 +146,6 @@ pub struct PopupAction {
     pub restart_focus: bool,
     pub focus_ask_on_open: bool,
     pub switch_to_ask: bool,
-    pub open_chat: bool,
     pub open_voice_settings: bool,
     pub open_update_settings: bool,
     pub open_files: bool,
@@ -1491,7 +1490,7 @@ pub fn draw_popup(
                     cur_y += 19.0;
                 }
 
-                // Chat AI-style `$ command` pill with amber spinning box or ✓ Done / × Gagal
+                // AI-style `$ command` pill with amber spinning box or ✓ Done / × Gagal
                 if let Some(stp) = last_step {
                     let pr = Rect::new(lx, cur_y, lw, 24.0);
                     d2d.fill_rounded_rect(pr, 8.0, Color::rgb(20, 20, 24));
@@ -1596,7 +1595,7 @@ pub fn draw_popup(
                     d2d.pop_clip_rect();
                     state.voice_scroll.draw_v_bar(d2d, body_r, input);
                 } else if !cmd_running {
-                    // Chat AI-style Thinking / Transcribing pill with amber spinning box
+                    // AI-style Thinking / Transcribing pill with amber spinning box
                     let (lbl, pill_w) = if transcribing {
                         ("Transcribing...", 128.0_f32)
                     } else if waiting_approval {
@@ -1687,38 +1686,7 @@ pub fn draw_popup(
                 act.open_voice_settings = true;
             }
 
-            // Chat button (bottom right: outlined dark pill -> Chat AI tab)
-            let chat_r = Rect::new(btn_x, dl_r.bottom() + 6.0, btn_w, btn_h);
-            let ch = hits.register(
-                "ws_chat",
-                chat_r,
-                CursorKind::Pointer,
-                Some("Open Chat AI tab".to_string()),
-                input,
-            );
-            if ch.hovered {
-                d2d.fill_rounded_rect(chat_r, 13.0, Color::white(0.08));
-            }
-            d2d.stroke_rounded_rect(
-                chat_r,
-                13.0,
-                1.0,
-                Color::white(if ch.hovered { 0.36 } else { 0.20 }),
-            );
-            d2d.draw_text(
-                "Chat",
-                chat_r,
-                &TextStyle::default()
-                    .size(11.0)
-                    .semibold()
-                    .color(Color::white(0.90))
-                    .center()
-                    .vcenter()
-                    .nowrap(),
-            );
-            if ch.clicked {
-                act.open_chat = true;
-            } else if esc_pressed {
+            if esc_pressed {
                 act.dismiss = true;
             }
 

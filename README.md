@@ -2,7 +2,7 @@
   <img src="assets/logo.png" alt="Cloud Logo" width="96" />
 </p>
 
-<h1 align="center">Cloud v0.3.4</h1>
+<h1 align="center">Cloud v0.3.6</h1>
 
 <p align="center">
   <strong>Dynamic Island, Dynamic Notch &amp; Desktop AI Companion for Windows (Pure Rust + Direct2D)</strong>
@@ -33,7 +33,7 @@
 ---
 
 <p align="center">
-  <a href="https://github.com/Sarvajit007/cloud_island/releases/latest"><strong>⬇ Download Cloud v0.3.4</strong></a> &nbsp;•&nbsp;
+  <a href="https://github.com/Sarvajit007/cloud_island/releases/latest"><strong>⬇ Download Cloud v0.3.6</strong></a> &nbsp;•&nbsp;
   <a href="https://github.com/Sarvajit007/cloud_island/stargazers"><strong>⭐ Drop a Star on GitHub</strong></a>
 </p>
 
@@ -62,17 +62,18 @@
 
 ## Key Features
 
+- **Custom Notch Background**: Choose a local `.jpg`, `.jpeg`, or `.png` image from **Settings → Notch**. The image is saved and rendered behind the notch content.
+
 ### 1. Borderless Dynamic Island (`#000000`) & Classic Notch
 - **Dual Shell Styles**: Switch seamlessly between **Dynamic Island** (borderless pure-black floating pill with balanced proportions) and **Classic Notch** in **Settings**, powered by 60 FPS Direct2D spring physics and ~0% idle CPU usage when collapsed.
 - **Hover Tab Dock & 2-Finger Swipe**: In Island mode, navigation icons tuck cleanly away until you hover near the bottom edge (expanding smoothly downward) or swipe with two fingers, paired with clean privacy indicator LEDs.
 - **Smart Auto-Shrink (Chromium & Ardia Support)**: Automatically detects Chromium-based browsers (Chrome, Edge, Brave, **Ardia**) so tabs stay unobscured, plus auto-tuck during fullscreen apps and games.
-- **6 Integrated Tabs**:
+- **5 Integrated Tabs**:
   - **Home (Glance)**: `24h / 12h` live clock, date, media/meeting overview, 3D Cloud mascot, and quick tasks.
   - **Clipboard & Files (Shelf)**: Drag-and-drop temporary file tray alongside quick text & image clipboard history.
   - **Music & Lyrics + Sound Output Switcher**: Windows SMTC media controls, real-time synced lyrics (**LRCLIB**) with adaptive Island width, **Ambient Album Art Glow**, and an instant **Sound Output & Volume** switcher (headphone icon).
   - **Calendar**: Monthly calendar with Sunday highlights and offline **Indonesian National Holidays (2025–2027)** plus AI-created event sync.
   - **Notifications (+ Right-Click DND)**: Windows notification hub with 1-click **OTP copy**, inline quick replies, and *Do Not Disturb* toggle.
-  - **Chat AI (`Alt+C`) — Multi-Session & Context Recovery (`↻ Lanjut`)**: Create and switch independent chat sessions (`+ Baru`, `/new`), abort active runs cleanly (**Stop**), and resume interrupted or rate-limited agent tasks without losing context.
 
 ### 2. New Mode Ask (`Ctrl+Alt+C`): Instant Calculator & Spotlight Launcher
 - **Clean Minimalist Layout**: Features the glossy **Cloud** mascot on the left without distracting dividers or translate icons, crisp multiline wrapping, and a live Aurora bottom rim.
@@ -85,14 +86,14 @@
   - **Microsoft Teams & Zoom**: Checks for the native desktop app first and automatically falls back to the browser web client if not installed.
 
 ### 4. Silent Fullscreen Screen AI (`Ctrl+Alt+Z`), Live Voice AI & Whisper
-- **Silent Fullscreen Screen AI (`Ctrl+Alt+Z`)**: Captures the full screen with zero flash/flicker and sends it directly to Chat AI in the background without interrupting active windows.
+- **Silent Fullscreen Screen AI (`Ctrl+Alt+Z`)**: Captures the full screen with zero flash/flicker and sends it in the background without interrupting active windows.
 - **Global Voice & AI Shortcuts**: `Ctrl+Alt+V` (**Live Voice AI**), `Ctrl+Alt+D` (**Direct Dictation to Cursor**), `Ctrl+Alt+C` (**Mode Ask**), and `Esc` (cleanly halts voice & AI overlays).
 - **Built-in Whisper Model Downloader & Edge Neural TTS**: Download offline speech recognition runtime & models (**CPU ~190 MB** or **NVIDIA CUDA ~882 MB**) directly into `%APPDATA%\Cloud\`, paired with natural **Edge Neural TTS** voices and automatic offline Windows TTS fallback.
 
-### 5. Interactive 3D Companion, Pomodoro Focus & v0.3.4 Bug Fixes
+### 5. Interactive 3D Companion, Pomodoro Focus & v0.3.6 Updates
 - Interactive 3D companion with **Pomodoro Focus Timer**, audio-reactive voice particles, and **Auto Sleep** mode.
-- **v0.3.4 Fixes**: Full English UI localization across the notch, OLE drag-out (`DoDragDrop`) from the File Shelf directly into browser upload forms/Explorer, native local **Claude Code / Codex CLI / Antigravity (`agy`)** usage monitor (5-hour & weekly quotas), stricter lyrics artist matching, read-only `read_file` in Assistant Auto mode, adaptive Focus & Tasks width, and notification `ToastDeduper` preventing old/read toasts from reappearing.
-- **Official Installer & Auto-Updater**: Install cleanly via `Cloud-v0.3.4-Setup.exe` (registered in *Windows Settings → Apps*, Start Menu & Desktop shortcuts) with automatic GitHub Releases update checking.
+- **v0.3.6 Updates**: Added selectable JPG/PNG notch background images in Settings → Notch. **v0.3.6 Fixes**: Full English UI localization across the notch, OLE drag-out (`DoDragDrop`) from the File Shelf directly into browser upload forms/Explorer, native local **Claude Code / Codex CLI / Antigravity (`agy`)** usage monitor (5-hour & weekly quotas), stricter lyrics artist matching, read-only `read_file` in Assistant Auto mode, adaptive Focus & Tasks width, and notification `ToastDeduper` preventing old/read toasts from reappearing.
+- **Official Installer & Auto-Updater**: Install cleanly via `Cloud-v0.3.6-Setup.exe` (registered in *Windows Settings → Apps*, Start Menu & Desktop shortcuts) with automatic GitHub Releases update checking.
 
 ### 6. Multi-Provider AI (Auto-Fallback), Approval Card & Security
 - Supports **Google Gemini (AI Studio API Key)**, **OpenAI-Compatible** endpoints, and **Local / Custom Routers** (e.g. Ollama) with automatic provider fallback on errors/rate limits and configurable **Auto / Manual** tool access control.
@@ -102,8 +103,8 @@
 
 ## Download & Quick Start
 
-1. **Recommended (Installer)**: Download **`Cloud-v0.3.4-Setup.exe`** from [GitHub Releases](https://github.com/Sarvajit007/cloud_island/releases/latest) and run it — installs to `%LOCALAPPDATA%\Programs\Cloud`, adds Start Menu & Desktop shortcuts, and registers cleanly under *Windows Settings → Apps*.
-2. **Portable Option**: Download **`Cloud-v0.3.4-win64-portable.zip`** or **`Cloud.exe`** directly.
+1. **Recommended (Installer)**: Download **`Cloud-v0.3.6-Setup.exe`** from [GitHub Releases](https://github.com/Sarvajit007/cloud_island/releases/latest) and run it — installs to `%LOCALAPPDATA%\Programs\Cloud`, adds Start Menu & Desktop shortcuts, and registers cleanly under *Windows Settings → Apps*.
+2. **Portable Option**: Download **`Cloud-v0.3.6-win64-portable.zip`** or **`Cloud.exe`** directly.
 3. *(Optional)* To enable offline local voice input (Whisper), press `Ctrl+Alt+V`, click **Download**, and choose **CPU (~190 MB)** or **CUDA (~882 MB)**.
 4. Open **Settings → General** to configure your Google Gemini API key, OpenAI-compatible endpoint, or local router URL and tool access mode (**Auto / Manual**).
 
@@ -114,11 +115,10 @@
 | `Ctrl+Alt+V` | Live Voice AI |
 | `Ctrl+Alt+D` | Direct voice dictation into active cursor |
 | `Ctrl+Alt+C` | New Mode Ask (Calculator, Spotlight Launcher & AI) |
-| `Ctrl+Alt+Z` | Silent fullscreen capture (zero flicker) directly to Chat AI |
-| `Alt+C` | Open Chat AI tab |
+| `Ctrl+Alt+Z` | Silent fullscreen capture (zero flicker) directly to AI assistance |
 | `Esc` | Stop AI / Voice or dismiss active popup |
 
-*(All shortcuts can be customized under **Settings → Voice → Global Hotkeys**).*
+*(All listed shortcuts can be customized under **Settings → Voice → Global Hotkeys**).*
 
 ## Build from Source (Windows)
 
@@ -128,7 +128,7 @@ Prerequisites: Stable Rust toolchain + Windows 10/11 SDK (`rc.exe`).
 # Run unit tests
 cargo test -- --skip resolves_whisper_cuda_and_model_locally
 
-# Build release binary (embeds icon.ico & v0.3.4 metadata)
+# Build release binary (embeds icon.ico & v0.3.6 metadata)
 cargo build --release --bin Cloud
 
 # Package release artifacts into dist\

@@ -34,9 +34,15 @@ impl StoreManager {
         let file_path = dir.join("store.json");
 
         let legacy_candidates = [
-            PathBuf::from(&app_data).join("DeskNotchNative").join("store.json"),
-            PathBuf::from(&app_data).join("DeskNotch").join("desknotch-store.json"),
-            PathBuf::from(&app_data).join("DeskNotch").join("store.json"),
+            PathBuf::from(&app_data)
+                .join("DeskNotchNative")
+                .join("store.json"),
+            PathBuf::from(&app_data)
+                .join("DeskNotch")
+                .join("desknotch-store.json"),
+            PathBuf::from(&app_data)
+                .join("DeskNotch")
+                .join("store.json"),
         ];
 
         let mut data = HashMap::new();
@@ -125,6 +131,7 @@ impl StoreManager {
             ("dnRouterKeySealed", "dnRouterKey"),
             ("dnGeminiKeySealed", "dnGeminiKey"),
             ("dnOpenaiKeySealed", "dnOpenaiKey"),
+            ("dnManusKeySealed", "dnManusKey"),
         ] {
             let has_sealed = obj
                 .get(sealed_k)
@@ -258,6 +265,15 @@ impl StoreManager {
     pub fn write_openai_api_key(&self, ui: Option<&UiSender>, api_key: &str) -> bool {
         self.write_sealed_api_key(ui, "dnOpenaiKeySealed", "dnOpenaiKey", api_key)
     }
+
+    /// Reads the stored Manus API key (DPAPI-sealed).
+    pub fn read_manus_api_key(&self, ui: Option<&UiSender>) -> String {
+        self.read_sealed_api_key(ui, "dnManusKeySealed", "dnManusKey")
+    }
+
+    pub fn write_manus_api_key(&self, ui: Option<&UiSender>, api_key: &str) -> bool {
+        self.write_sealed_api_key(ui, "dnManusKeySealed", "dnManusKey", api_key)
+    }
 }
 
 #[cfg(test)]
@@ -302,10 +318,8 @@ mod tests {
 
     #[test]
     fn gemini_and_openai_keys_round_trip_sealed_and_scrub_plaintext() {
-        let dir = std::env::temp_dir().join(format!(
-            "cloud-store-multi-test-{}",
-            std::process::id()
-        ));
+        let dir =
+            std::env::temp_dir().join(format!("cloud-store-multi-test-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let file_path = dir.join("store.json");

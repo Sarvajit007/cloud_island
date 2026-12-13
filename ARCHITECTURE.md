@@ -83,7 +83,6 @@ src/
         ├── music.rs         # Compact Music tab, non-truncating adaptive/wrapped synced lyrics, title/artist marquee, album tint, Audio Output Device picker popover
         ├── files.rs         # Shelf, Clipboard history, Pinned files, File search
         ├── calendar.rs      # Monthly calendar grid, Indonesian holidays, daily agenda + quick-add
-        ├── conversation.rs  # Persistent Chat AI tab with command execution pills, image attachment, live thinking state
         ├── notifs.rs        # Notification center with inline reply, DND toggle, time formatting
         └── settings.rs      # 5-section Settings (Notch, Companion, Voice, Layout, General), GitHub repo links, Updater UI
 ```
@@ -153,6 +152,7 @@ Top-level JSON keys stored in `store.json`:
 | `lyricOffsets` | `Map<String, i64>` | Per-track LRC timing offsets (keyed by normalized `artist|title`) |
 | `lyricsOnClosed` | `bool` | Legacy mirror synced alongside `settings.lyricsOnClosed` |
 | `photo` | `String` | Custom companion avatar image path or data URL |
+| `notchBackgroundImage` | `String` | Local JPG/PNG image rendered behind the notch content |
 
 ### `Settings` Object Schema (`#[serde(rename_all = "camelCase")]`)
 
@@ -194,8 +194,7 @@ Top-level JSON keys stored in `store.json`:
 | `hotkeyVoice` | `String` | `"Ctrl+Alt+V"` | Live Voice session hotkey |
 | `hotkeyDictate` | `String` | `"Ctrl+Alt+D"` | Dictation-to-active-app hotkey |
 | `hotkeyAsk` | `String` | `"Ctrl+Alt+C"` | Quick Ask popup hotkey |
-| `hotkeyChat` | `String` | `"Alt+C"` | Open Chat AI tab hotkey |
-| `hotkeyScreenAi` | `String` | `"Ctrl+Alt+Z"` | Silent fullscreen capture directly sent to Chat AI (`screen-ai-*.png` in cache) |
+| `hotkeyScreenAi` | `String` | `"Ctrl+Alt+Z"` | Silent fullscreen capture processed in the background (`screen-ai-*.png` in cache) |
 | `dnRouterBaseUrl` | `String` | `""` | **Must stay empty on fresh install** (placeholder UI hints `http://127.0.0.1:11434`) |
 | `dnRouterKeySealed` | `String` | `""` | DPAPI-encrypted Local Router API key (plaintext `dnRouterKey` auto-migrated & stripped) |
 | `dnRouterModel` | `String` | `""` | Local Router model ID (also optional `dnRouterVoiceModel`, `dnRouterConvoModel`) |
@@ -272,8 +271,8 @@ Unknown keys in `settings` are preserved via `#[serde(flatten)] pub extra: HashM
 - **Approval Policy (`dnAiAccessMode`)**:
   - `manual`: Prompts user before every OS/UI/shell action.
   - `auto`: Auto-approves safe read-only PowerShell pipelines (including `Start-Sleep`, safe `Where-Object { ... }` filters without side-effect cmdlets), `type_text`, safe `press_key`, and `browser_act`, while still gating destructive/system-modifying commands (file deletion, registry writes, process kills, downloads/exec, sending external messages if unconfirmed).
-- **Unified Voice & Chat Tool UI (`popups.rs`, `conversation.rs`)**: Both Voice popup and Chat AI tab display live tool/command execution using the same dark `$ <cmd>` pill + amber spinner / `✓ Done` / `× Gagal` status badges and `Thinking` pill.
-- **Interrupted Execution Checkpoints & Multi-Session Isolation (`executor.rs`, `router.rs`)**: `RunCheckpointGuard` persists an `InterruptedCheckpoint` (`original_prompt`, failure/stop `reason`, up to 8 tool step summaries) into the active `ChatSession` whenever a run fails mid-way or is cancelled/aborted via **Stop** (`AskRunController` / `ask_ctrl` & `convo_ctrl`). Subsequent `"lanjutin"` / **`↻ Lanjut`** runs inject `[KONTEKS EKSEKUSI TERHENTI SEBELUMNYA]` into the system prompt; Chat AI (`conversation.rs`) supports creating/switching/deleting isolated sessions (`+ Baru`, `[Session ▾]`, `/new`).
+- **Unified Voice & AI Tool UI (`popups.rs`)**: Voice popup displays live tool/command execution using the same dark `$ <cmd>` pill + amber spinner / `✓ Done` / `× Gagal` status badges and `Thinking` pill.
+- **Interrupted Execution Checkpoints & Multi-Session Isolation (`executor.rs`, `router.rs`)**: `RunCheckpointGuard` persists an `InterruptedCheckpoint` (`original_prompt`, failure/stop `reason`, up to 8 tool step summaries) into the active `ChatSession` whenever a run fails mid-way or is cancelled/aborted via **Stop** (`AskRunController` / `ask_ctrl` & `convo_ctrl`). Subsequent `"lanjutin"` / **`↻ Lanjut`** runs inject `[KONTEKS EKSEKUSI TERHENTI SEBELUMNYA]` into the system prompt; Background AI flows (`router.rs`) retain isolated session context for interrupted runs.
 
 ---
 

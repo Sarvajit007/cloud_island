@@ -11,6 +11,8 @@ use std::time::{Duration, Instant};
 pub const GEMINI_OPENAI_BASE_URL: &str = "https://generativelanguage.googleapis.com/v1beta/openai";
 pub const DEFAULT_GEMINI_MODEL: &str = "gemini-2.5-flash";
 pub const DEFAULT_OPENAI_MODEL: &str = "gpt-4o-mini";
+pub const MANUS_BASE_URL: &str = "https://api.manus.ai";
+pub const DEFAULT_MANUS_PROFILE: &str = "standard";
 const FALLBACK_MODEL: &str = "gpt-4o-mini";
 const RATE_LIMIT_COOLDOWN_MS: u64 = 60_000;
 
@@ -19,6 +21,7 @@ pub enum AiProviderKind {
     Router,
     Gemini,
     OpenAi,
+    Manus,
 }
 
 impl AiProviderKind {
@@ -27,6 +30,7 @@ impl AiProviderKind {
             Self::Router => 0,
             Self::Gemini => 1,
             Self::OpenAi => 2,
+            Self::Manus => 3,
         }
     }
 }
@@ -42,10 +46,10 @@ pub struct AiProviderEndpoint {
     pub fallback_model: Option<String>,
 }
 
-static PROVIDER_COOLDOWNS: OnceLock<Mutex<[u64; 3]>> = OnceLock::new();
+static PROVIDER_COOLDOWNS: OnceLock<Mutex<[u64; 4]>> = OnceLock::new();
 
-fn cooldown_store() -> &'static Mutex<[u64; 3]> {
-    PROVIDER_COOLDOWNS.get_or_init(|| Mutex::new([0u64; 3]))
+fn cooldown_store() -> &'static Mutex<[u64; 4]> {
+    PROVIDER_COOLDOWNS.get_or_init(|| Mutex::new([0u64; 4]))
 }
 
 pub fn mark_provider_rate_limited(kind: AiProviderKind) {
@@ -234,23 +238,32 @@ pub fn model_for(store: &StoreManager, surface: RouterSurface) -> String {
 pub fn order_providers_with_cooldowns(
     candidates: Vec<AiProviderEndpoint>,
     primary: &str,
-    cooldown_flags: &[bool; 3],
+    cooldown_flags: &[bool; 4],
 ) -> Vec<AiProviderEndpoint> {
     let order = match primary.trim().to_ascii_lowercase().as_str() {
         "gemini" => [
             AiProviderKind::Gemini,
             AiProviderKind::OpenAi,
             AiProviderKind::Router,
+            AiProviderKind::Manus,
         ],
         "openai" => [
             AiProviderKind::OpenAi,
             AiProviderKind::Gemini,
             AiProviderKind::Router,
+            AiProviderKind::Manus,
+        ],
+        "manus" => [
+            AiProviderKind::Manus,
+            AiProviderKind::Router,
+            AiProviderKind::Gemini,
+            AiProviderKind::OpenAi,
         ],
         _ => [
             AiProviderKind::Router,
             AiProviderKind::Gemini,
             AiProviderKind::OpenAi,
+            AiProviderKind::Manus,
         ],
     };
 
@@ -365,10 +378,29 @@ pub fn resolve_configured_providers(
         }
     }
 
+    // 4. Manus API v2 (task-based agent provider)
+    let manus_key = store.read_manus_api_key(ui);
+    if !manus_key.trim().is_empty() {
+        candidates.push(AiProviderEndpoint {
+            kind: AiProviderKind::Manus,
+            label: "Manus",
+            chat_url: format!("{}/v2/task.create", MANUS_BASE_URL),
+            models_url: format!("{}/v2/task.detail", MANUS_BASE_URL),
+            api_key: manus_key,
+            model: if s.dn_manus_profile.trim().is_empty() {
+                DEFAULT_MANUS_PROFILE.to_string()
+            } else {
+                s.dn_manus_profile.trim().to_string()
+            },
+            fallback_model: None,
+        });
+    }
+
     let cooldown_flags = [
         is_provider_in_cooldown(AiProviderKind::Router),
         is_provider_in_cooldown(AiProviderKind::Gemini),
         is_provider_in_cooldown(AiProviderKind::OpenAi),
+        is_provider_in_cooldown(AiProviderKind::Manus),
     ];
     order_providers_with_cooldowns(candidates, &s.dn_ai_primary_provider, &cooldown_flags)
 }
@@ -438,13 +470,17 @@ fn describe_transport_error(e: &reqwest::Error, url: &str) -> String {
         "waktu tunggu habis (timeout) — server AI terlalu lama merespons".to_string()
     } else if e.is_connect() {
         if is_local {
-            "koneksi ke router lokal ditolak — pastikan server router/Ollama sedang berjalan".to_string()
+            "koneksi ke router lokal ditolak — pastikan server router/Ollama sedang berjalan"
+                .to_string()
         } else {
             "gagal terhubung ke server AI — periksa koneksi internet/DNS".to_string()
         }
     } else {
         let low = chain.to_ascii_lowercase();
-        if low.contains("connection closed") || low.contains("incomplete message") || low.contains("reset") {
+        if low.contains("connection closed")
+            || low.contains("incomplete message")
+            || low.contains("reset")
+        {
             "koneksi terputus sebelum respons selesai (server menutup sambungan)".to_string()
         } else {
             format!("tidak bisa menghubungi endpoint ({})", chain)
@@ -461,7 +497,10 @@ async fn send_with_hiccup_retry(
     timeout_override: Option<Duration>,
 ) -> Result<(u16, String), String> {
     if !is_allowed_router_url(url) {
-        return Err("url tidak diizinkan (gunakan http://127.0.0.1, http://localhost, atau https://)".to_string());
+        return Err(
+            "url tidak diizinkan (gunakan http://127.0.0.1, http://localhost, atau https://)"
+                .to_string(),
+        );
     }
     let client = shared_http_client(is_local_loopback_url(url))?;
     let attempts = if allow_retry { 2 } else { 1 };
@@ -505,6 +544,118 @@ async fn send_with_hiccup_retry(
     Err("tidak bisa menghubungi endpoint".to_string())
 }
 
+fn manus_prompt_from_messages(messages: &[Value]) -> String {
+    messages
+        .iter()
+        .filter_map(|m| {
+            let role = m.get("role").and_then(Value::as_str)?;
+            let content = m.get("content").and_then(Value::as_str)?;
+            if content.trim().is_empty() {
+                None
+            } else {
+                Some(format!("{}: {}", role, content.trim()))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n\n")
+}
+
+fn manus_error(body: &str, status: u16) -> String {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| {
+            v.get("error")
+                .and_then(|e| e.get("message"))
+                .and_then(Value::as_str)
+                .map(str::to_string)
+        })
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("Manus API HTTP {}", status))
+}
+
+fn manus_latest_assistant_text(body: &str) -> Option<String> {
+    let value = serde_json::from_str::<Value>(body).ok()?;
+    value.get("messages")?.as_array()?.iter().find_map(|m| {
+        m.get("assistant_message")
+            .and_then(|a| a.get("content"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+    })
+}
+
+async fn ask_manus(ep: &AiProviderEndpoint, prompt: &str) -> Result<String, String> {
+    let client = shared_http_client(false)?;
+    let create_body = json!({
+        "message": { "content": [{ "type": "text", "text": prompt, "visibility": "visible" }] },
+        "agent_profile": ep.model
+    });
+    let response = client
+        .post(&ep.chat_url)
+        .header("x-manus-api-key", ep.api_key.trim())
+        .header("Content-Type", "application/json")
+        .json(&create_body)
+        .send()
+        .await
+        .map_err(|e| describe_transport_error(&e, &ep.chat_url))?;
+    let status = response.status().as_u16();
+    let body = response.text().await.map_err(|e| e.to_string())?;
+    if !(200..300).contains(&status) {
+        return Err(manus_error(&body, status));
+    }
+    let task_id = serde_json::from_str::<Value>(&body)
+        .ok()
+        .and_then(|v| v.get("task_id").and_then(Value::as_str).map(str::to_string))
+        .ok_or_else(|| "Manus did not return a task_id".to_string())?;
+
+    for _ in 0..90 {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let url = format!("{}/v2/task.listMessages", MANUS_BASE_URL);
+        let response = client
+            .get(&url)
+            .query(&[
+                ("task_id", task_id.as_str()),
+                ("order", "desc"),
+                ("limit", "50"),
+            ])
+            .header("x-manus-api-key", ep.api_key.trim())
+            .send()
+            .await
+            .map_err(|e| describe_transport_error(&e, &url))?;
+        let status = response.status().as_u16();
+        let messages_body = response.text().await.map_err(|e| e.to_string())?;
+        if !(200..300).contains(&status) {
+            return Err(manus_error(&messages_body, status));
+        }
+        if let Some(text) = manus_latest_assistant_text(&messages_body) {
+            let status_text = serde_json::from_str::<Value>(&messages_body)
+                .ok()
+                .and_then(|v| v.get("messages").and_then(Value::as_array))
+                .and_then(|ms| ms.iter().find_map(|m| m.get("status_update")))
+                .and_then(|s| s.get("agent_status"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if status_text != "running" {
+                clear_provider_cooldown(ep.kind);
+                return Ok(text);
+            }
+        }
+        let failed = serde_json::from_str::<Value>(&messages_body)
+            .ok()
+            .and_then(|v| {
+                v.get("messages")
+                    .and_then(Value::as_array)
+                    .and_then(|ms| ms.iter().find_map(|m| m.get("error_message")))
+            })
+            .and_then(|e| e.get("content").and_then(Value::as_str).map(str::to_string));
+        if let Some(error) = failed {
+            return Err(error);
+        }
+    }
+    Err("Manus task timed out while waiting for a response".to_string())
+}
+
 async fn probe_all_providers(
     store: &StoreManager,
     ui: Option<&UiSender>,
@@ -522,6 +673,48 @@ async fn probe_all_providers(
     let mut parts = Vec::with_capacity(providers.len());
 
     for ep in providers {
+        if ep.kind == AiProviderKind::Manus {
+            let client = match shared_http_client(false) {
+                Ok(c) => c,
+                Err(e) => {
+                    parts.push(format!("{}: {}", ep.label, e));
+                    continue;
+                }
+            };
+            let body = json!({
+                "message": { "content": [{ "type": "text", "text": "Reply with OK only.", "visibility": "visible" }] },
+                "agent_profile": ep.model
+            });
+            match client
+                .post(&ep.chat_url)
+                .header("x-manus-api-key", ep.api_key.trim())
+                .json(&body)
+                .send()
+                .await
+            {
+                Ok(resp) if (200..300).contains(&resp.status().as_u16()) => {
+                    clear_provider_cooldown(ep.kind);
+                    any_ok = true;
+                    parts.push(format!("{}: OK", ep.label));
+                }
+                Ok(resp) => {
+                    let status = resp.status().as_u16();
+                    let text = resp.text().await.unwrap_or_default();
+                    parts.push(format!(
+                        "{}: HTTP {} ({})",
+                        ep.label,
+                        status,
+                        manus_error(&text, status)
+                    ));
+                }
+                Err(e) => parts.push(format!(
+                    "{}: {}",
+                    ep.label,
+                    describe_transport_error(&e, &ep.chat_url)
+                )),
+            }
+            continue;
+        }
         match send_with_hiccup_retry(
             reqwest::Method::GET,
             &ep.models_url,
@@ -545,7 +738,11 @@ async fn probe_all_providers(
                         }
                     } else if let Some(arr) = json.get("models").and_then(|x| x.as_array()) {
                         for item in arr {
-                            if let Some(id) = item.get("id").or_else(|| item.get("name")).and_then(|x| x.as_str()) {
+                            if let Some(id) = item
+                                .get("id")
+                                .or_else(|| item.get("name"))
+                                .and_then(|x| x.as_str())
+                            {
                                 if !id.is_empty() {
                                     ids.push(id.to_string());
                                 }
@@ -578,7 +775,10 @@ async fn probe_all_providers(
     (any_ok, first_models, parts.join(" • "))
 }
 
-pub async fn list_models(store: &StoreManager, ui: Option<&UiSender>) -> Result<Vec<String>, String> {
+pub async fn list_models(
+    store: &StoreManager,
+    ui: Option<&UiSender>,
+) -> Result<Vec<String>, String> {
     let (ok, models, msg) = probe_all_providers(store, ui).await;
     if ok {
         Ok(models)
@@ -650,7 +850,7 @@ pub fn extract_content(raw: &str) -> String {
     String::new()
 }
 
-const NO_PROVIDER_MSG: &str = "Belum ada AI provider yang diisi. Buka Settings → General untuk mengisi Gemini AI Studio, OpenAI-Compatible, atau URL Router.";
+const NO_PROVIDER_MSG: &str = "Belum ada AI provider yang diisi. Buka Settings → General untuk mengisi Manus, Gemini AI Studio, OpenAI-Compatible, atau URL Router.";
 
 async fn dispatch_with_fallback<F>(
     providers: &[AiProviderEndpoint],
@@ -669,6 +869,26 @@ where
     for ep in providers {
         let mut used_model = ep.model.clone();
         let body = build_body(&used_model);
+        if ep.kind == AiProviderKind::Manus {
+            let prompt = body
+                .get("messages")
+                .and_then(Value::as_array)
+                .map(|m| manus_prompt_from_messages(m))
+                .unwrap_or_default();
+            match ask_manus(&ep, &prompt).await {
+                Ok(text) if !text.trim().is_empty() => {
+                    return Ok((
+                        ep.clone(),
+                        used_model,
+                        json!({"choices":[{"message":{"role":"assistant","content":text}}]})
+                            .to_string(),
+                    ))
+                }
+                Ok(_) => errors.push(format!("{} (respons kosong)", ep.label)),
+                Err(e) => errors.push(format!("{} ({})", ep.label, e)),
+            }
+            continue;
+        }
         let (mut status, mut resp_text) = match send_with_hiccup_retry(
             reqwest::Method::POST,
             &ep.chat_url,
@@ -681,7 +901,10 @@ where
         {
             Ok(r) => r,
             Err(e) => {
-                eprintln!("[Cloud][AI] {} koneksi gagal ({}), cek fallback", ep.label, e);
+                eprintln!(
+                    "[Cloud][AI] {} koneksi gagal ({}), cek fallback",
+                    ep.label, e
+                );
                 errors.push(format!("{} ({})", ep.label, e));
                 continue;
             }
@@ -1465,7 +1688,9 @@ pub fn parse_openai_tool_calls_from_msg(msg: &Value) -> Vec<AgentToolCall> {
             .or_else(|| tc.get("arguments"));
         let args_map = match raw_args_val {
             Some(Value::Object(m)) => Value::Object(m.clone()),
-            Some(Value::String(s)) => serde_json::from_str::<Value>(s.trim()).unwrap_or_else(|_| json!({})),
+            Some(Value::String(s)) => {
+                serde_json::from_str::<Value>(s.trim()).unwrap_or_else(|_| json!({}))
+            }
             _ => json!({}),
         };
         let step_val = json!({ "name": raw_name, "args": args_map });
@@ -1527,6 +1752,23 @@ pub async fn agent_step(
     for ep in providers {
         let mut use_tools = allow_tools;
         let model = ep.model.clone();
+        if ep.kind == AiProviderKind::Manus {
+            let prompt = manus_prompt_from_messages(messages);
+            match ask_manus(&ep, &prompt).await {
+                Ok(text) if !text.trim().is_empty() => {
+                    return AgentTurnResult {
+                        content: clean_markdown(&text),
+                        tool_calls: Vec::new(),
+                        raw_assistant_msg: Some(json!({"role":"assistant","content":text})),
+                        used_native_tools: false,
+                        error: None,
+                    };
+                }
+                Ok(_) => errors.push(format!("{} (respons kosong)", ep.label)),
+                Err(e) => errors.push(format!("{} ({})", ep.label, e)),
+            }
+            continue;
+        }
         let body = build_body(&model, messages, use_tools);
         let (mut status, mut resp_text) = match send_with_hiccup_retry(
             reqwest::Method::POST,
@@ -1540,7 +1782,10 @@ pub async fn agent_step(
         {
             Ok(r) => r,
             Err(e) => {
-                eprintln!("[Cloud][AI] {} koneksi gagal ({}), cek fallback", ep.label, e);
+                eprintln!(
+                    "[Cloud][AI] {} koneksi gagal ({}), cek fallback",
+                    ep.label, e
+                );
                 errors.push(format!("{} ({})", ep.label, e));
                 continue;
             }
@@ -1628,10 +1873,7 @@ pub async fn agent_step(
             {
                 let native_calls = parse_openai_tool_calls_from_msg(msg);
                 if !native_calls.is_empty() {
-                    let raw_content = msg
-                        .get("content")
-                        .and_then(|x| x.as_str())
-                        .unwrap_or("");
+                    let raw_content = msg.get("content").and_then(|x| x.as_str()).unwrap_or("");
                     let cleaned = think_re.replace_all(raw_content, "").trim().to_string();
                     let mut raw_msg = msg.clone();
                     if let Some(obj) = raw_msg.as_object_mut() {
@@ -1646,10 +1888,7 @@ pub async fn agent_step(
                     };
                 }
 
-                let raw_content = msg
-                    .get("content")
-                    .and_then(|x| x.as_str())
-                    .unwrap_or("");
+                let raw_content = msg.get("content").and_then(|x| x.as_str()).unwrap_or("");
                 let cleaned = think_re.replace_all(raw_content, "").trim().to_string();
                 let xml_calls = parse_xml_tool_calls(&cleaned);
                 if !xml_calls.is_empty() {
@@ -1780,9 +2019,7 @@ pub fn dn_canon_tool(name: &str, obj: Option<&Map<String, Value>>) -> String {
         "agent_desktop" | "desktop_inspect" | "app_snapshot" | "ui_snapshot" => {
             "desktop_snapshot".to_string()
         }
-        "desktop_click" | "desktop_type" | "desktop_key" | "app_click" => {
-            "desktop_act".to_string()
-        }
+        "desktop_click" | "desktop_type" | "desktop_key" | "app_click" => "desktop_act".to_string(),
         _ => low,
     }
 }
@@ -2293,8 +2530,15 @@ pub fn dn_de_math(input: &str, depth: usize) -> String {
             }
             if matches!(
                 name.as_str(),
-                "text" | "mathrm" | "mathbf" | "mathit" | "operatorname" | "mbox" | "textbf"
-                    | "textit" | "mathsf"
+                "text"
+                    | "mathrm"
+                    | "mathbf"
+                    | "mathit"
+                    | "operatorname"
+                    | "mbox"
+                    | "textbf"
+                    | "textit"
+                    | "mathsf"
             ) {
                 if let Some((q, q_end)) = read_balanced_arg(&chars, j) {
                     out.push_str(&q);
@@ -2638,7 +2882,11 @@ fn sessions_save_inner(
     if let Ok(v) = serde_json::to_value(sessions) {
         store.set(ui, "dnSessions", v);
     }
-    store.set(ui, "dnActiveSessionId", Value::String(active_id.to_string()));
+    store.set(
+        ui,
+        "dnActiveSessionId",
+        Value::String(active_id.to_string()),
+    );
     let active_entries = sessions
         .iter()
         .find(|s| s.id == active_id)
@@ -2731,10 +2979,7 @@ pub fn session_delete(store: &StoreManager, ui: Option<&UiSender>, id: &str) -> 
     next_active
 }
 
-pub fn convo_load_for_session(
-    store: &StoreManager,
-    session_id: Option<&str>,
-) -> Vec<ConvoEntry> {
+pub fn convo_load_for_session(store: &StoreManager, session_id: Option<&str>) -> Vec<ConvoEntry> {
     let _g = session_lock().lock().unwrap_or_else(|e| e.into_inner());
     let sessions = sessions_load_inner(store);
     let target_id = session_id
@@ -2893,7 +3138,10 @@ mod tests {
 
     #[test]
     fn demath_and_markdown() {
-        assert_eq!(dn_de_math(r"$$x^2 + \frac{1}{2} = \pi$$", 0), "x² + (1) / (2) = π");
+        assert_eq!(
+            dn_de_math(r"$$x^2 + \frac{1}{2} = \pi$$", 0),
+            "x² + (1) / (2) = π"
+        );
         assert_eq!(
             dn_de_math(r"$os = Get-CimInstance Win32_OperatingSystem", 0),
             "$os = Get-CimInstance Win32_OperatingSystem"
@@ -2902,7 +3150,10 @@ mod tests {
             dn_de_math(r"C:\Users\Demo\my_file_01", 0),
             r"C:\Users\Demo\my_file_01"
         );
-        assert_eq!(clean_markdown("**Halo**\n- satu\n- dua"), "Halo\n• satu\n• dua");
+        assert_eq!(
+            clean_markdown("**Halo**\n- satu\n- dua"),
+            "Halo\n• satu\n• dua"
+        );
     }
 
     #[test]
@@ -2935,15 +3186,27 @@ mod tests {
         assert_eq!(calls.len(), 1);
         assert_eq!(calls[0].id, "call_123");
         assert_eq!(calls[0].name, "search_file");
-        assert_eq!(calls[0].args.get("query").and_then(|v| v.as_str()), Some("cv"));
-        assert_eq!(calls[0].args.get("add_to_shelf").and_then(|v| v.as_bool()), Some(false));
+        assert_eq!(
+            calls[0].args.get("query").and_then(|v| v.as_str()),
+            Some("cv")
+        );
+        assert_eq!(
+            calls[0].args.get("add_to_shelf").and_then(|v| v.as_bool()),
+            Some(false)
+        );
 
         let xml = r#"<minimax:tool_call><invoke name="calendar_add"><parameter name="title">Rapat Himpunan</parameter><parameter name="start">2026-11-19T19:45</parameter><parameter name="note">https://meet.google.com/hya-ermn-afg</parameter></invoke></minimax:tool_call>"#;
         let xcalls = parse_xml_tool_calls(xml);
         assert_eq!(xcalls.len(), 1);
         assert_eq!(xcalls[0].name, "calendar_add");
-        assert_eq!(xcalls[0].args.get("title").and_then(|v| v.as_str()), Some("Rapat Himpunan"));
-        assert_eq!(xcalls[0].args.get("start").and_then(|v| v.as_str()), Some("2026-11-19T19:45"));
+        assert_eq!(
+            xcalls[0].args.get("title").and_then(|v| v.as_str()),
+            Some("Rapat Himpunan")
+        );
+        assert_eq!(
+            xcalls[0].args.get("start").and_then(|v| v.as_str()),
+            Some("2026-11-19T19:45")
+        );
         assert_eq!(
             xcalls[0].args.get("note").and_then(|v| v.as_str()),
             Some("https://meet.google.com/hya-ermn-afg")
@@ -2969,18 +3232,32 @@ mod tests {
         let auto_calls = parse_xml_tool_calls(xml_auto);
         assert_eq!(auto_calls.len(), 2);
         assert_eq!(auto_calls[0].name, "browser_act");
-        assert_eq!(auto_calls[0].args.get("action").and_then(|v| v.as_str()), Some("skip_ad"));
+        assert_eq!(
+            auto_calls[0].args.get("action").and_then(|v| v.as_str()),
+            Some("skip_ad")
+        );
         assert_eq!(auto_calls[1].name, "desktop_snapshot");
-        assert_eq!(auto_calls[1].args.get("app").and_then(|v| v.as_str()), Some("Excel"));
+        assert_eq!(
+            auto_calls[1].args.get("app").and_then(|v| v.as_str()),
+            Some("Excel")
+        );
     }
 
     #[test]
     fn allows_local_and_https_router_urls_only() {
-        assert!(is_allowed_router_url("http://127.0.0.1:11434/v1/chat/completions"));
+        assert!(is_allowed_router_url(
+            "http://127.0.0.1:11434/v1/chat/completions"
+        ));
         assert!(is_allowed_router_url("http://localhost:11434/v1/models"));
-        assert!(is_allowed_router_url("https://openrouter.ai/api/v1/chat/completions"));
-        assert!(is_allowed_router_url("https://api.openai.com/v1/chat/completions"));
-        assert!(!is_allowed_router_url("http://example.com/v1/chat/completions"));
+        assert!(is_allowed_router_url(
+            "https://openrouter.ai/api/v1/chat/completions"
+        ));
+        assert!(is_allowed_router_url(
+            "https://api.openai.com/v1/chat/completions"
+        ));
+        assert!(!is_allowed_router_url(
+            "http://example.com/v1/chat/completions"
+        ));
         assert!(!is_allowed_router_url("file:///C:/secret.txt"));
         assert!(!is_allowed_router_url("https://evil.com/path with spaces"));
     }
@@ -3006,7 +3283,8 @@ mod tests {
         assert_eq!(
             build_endpoint_urls(GEMINI_OPENAI_BASE_URL),
             Some((
-                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions".to_string(),
+                "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+                    .to_string(),
                 "https://generativelanguage.googleapis.com/v1beta/openai/models".to_string(),
             ))
         );
@@ -3037,8 +3315,14 @@ mod tests {
     fn detects_rate_limit_and_quota_exhaustion() {
         assert!(is_rate_limit_or_quota(429, ""));
         assert!(is_rate_limit_or_quota(402, ""));
-        assert!(is_rate_limit_or_quota(400, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\"}}"));
-        assert!(is_rate_limit_or_quota(403, "insufficient_quota for project"));
+        assert!(is_rate_limit_or_quota(
+            400,
+            "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\"}}"
+        ));
+        assert!(is_rate_limit_or_quota(
+            403,
+            "insufficient_quota for project"
+        ));
         assert!(!is_rate_limit_or_quota(200, "{\"choices\":[]}"));
         assert!(!is_rate_limit_or_quota(
             200,
@@ -3066,30 +3350,59 @@ mod tests {
             ep(AiProviderKind::Router, "R"),
             ep(AiProviderKind::Gemini, "G"),
             ep(AiProviderKind::OpenAi, "O"),
+            ep(AiProviderKind::Manus, "M"),
         ];
 
-        let no_cd = [false, false, false];
+        let no_cd = [false, false, false, false];
         let g_first = order_providers_with_cooldowns(list.clone(), "gemini", &no_cd);
         assert_eq!(
             g_first.iter().map(|e| e.kind).collect::<Vec<_>>(),
-            vec![AiProviderKind::Gemini, AiProviderKind::OpenAi, AiProviderKind::Router]
+            vec![
+                AiProviderKind::Gemini,
+                AiProviderKind::OpenAi,
+                AiProviderKind::Router,
+                AiProviderKind::Manus
+            ]
         );
 
-        let gem_limited = [false, true, false];
+        let gem_limited = [false, true, false, false];
         let g_demoted = order_providers_with_cooldowns(list, "gemini", &gem_limited);
         assert_eq!(
             g_demoted.iter().map(|e| e.kind).collect::<Vec<_>>(),
-            vec![AiProviderKind::OpenAi, AiProviderKind::Router, AiProviderKind::Gemini]
+            vec![
+                AiProviderKind::OpenAi,
+                AiProviderKind::Router,
+                AiProviderKind::Manus,
+                AiProviderKind::Gemini
+            ]
         );
     }
 
     #[test]
+    fn manus_prompt_preserves_roles_and_text() {
+        let prompt = manus_prompt_from_messages(&vec![
+            json!({"role":"system","content":"Always answer in English."}),
+            json!({"role":"user","content":"Hello Manus"}),
+        ]);
+        assert!(prompt.contains("system: Always answer in English."));
+        assert!(prompt.contains("user: Hello Manus"));
+    }
+
+    #[test]
     fn detects_local_loopback_urls_for_no_proxy_client() {
-        assert!(is_local_loopback_url("http://127.0.0.1:11434/v1/chat/completions"));
+        assert!(is_local_loopback_url(
+            "http://127.0.0.1:11434/v1/chat/completions"
+        ));
         assert!(is_local_loopback_url("http://localhost:8080/v1/models"));
-        assert!(is_local_loopback_url("http://[::1]:11434/v1/chat/completions"));
-        assert!(!is_local_loopback_url("https://api.openai.com/v1/chat/completions"));
-        assert!(!is_local_loopback_url("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"));
+        assert!(is_local_loopback_url(
+            "http://[::1]:11434/v1/chat/completions"
+        ));
+        assert!(!is_local_loopback_url(
+            "https://api.openai.com/v1/chat/completions"
+        ));
+        assert!(!is_local_loopback_url(
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+        ));
     }
 
     #[test]

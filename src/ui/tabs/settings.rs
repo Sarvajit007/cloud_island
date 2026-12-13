@@ -41,6 +41,8 @@ pub struct SettingsTabState {
     pub openai_url_inp: TextInputState,
     pub openai_key_inp: TextInputState,
     pub openai_model_inp: TextInputState,
+    pub manus_key_inp: TextInputState,
+    pub manus_profile_inp: TextInputState,
     pub router_loaded: bool,
     pub router_models: Vec<String>,
     pub router_msg: String,
@@ -77,6 +79,8 @@ impl Default for SettingsTabState {
             openai_url_inp: TextInputState::default(),
             openai_key_inp: TextInputState::default(),
             openai_model_inp: TextInputState::default(),
+            manus_key_inp: TextInputState::default(),
+            manus_profile_inp: TextInputState::default(),
             router_loaded: false,
             router_models: Vec::new(),
             router_msg: String::new(),
@@ -127,6 +131,9 @@ impl SettingsTabState {
             let ok = store.read_openai_api_key(None);
             self.openai_key_inp.set_text(&ok);
             self.openai_model_inp.set_text(&settings.dn_openai_model);
+            let mk = store.read_manus_api_key(None);
+            self.manus_key_inp.set_text(&mk);
+            self.manus_profile_inp.set_text(&settings.dn_manus_profile);
         }
     }
 }
@@ -187,10 +194,30 @@ pub fn draw_settings(
 
     let sections = [
         (SettingsSection::Notch, "notch", IconId::Monitor, "Notch"),
-        (SettingsSection::Companion, "comp", IconId::Sparkles, "Companion"),
-        (SettingsSection::Voice, "voice", IconId::Mic, tr_s("Voice", "Suara")),
-        (SettingsSection::Layout, "layout", IconId::Layers, tr_s("Layout", "Tata Letak")),
-        (SettingsSection::General, "gen", IconId::Sliders, tr_s("General", "Umum")),
+        (
+            SettingsSection::Companion,
+            "comp",
+            IconId::Sparkles,
+            "Companion",
+        ),
+        (
+            SettingsSection::Voice,
+            "voice",
+            IconId::Mic,
+            tr_s("Voice", "Suara"),
+        ),
+        (
+            SettingsSection::Layout,
+            "layout",
+            IconId::Layers,
+            tr_s("Layout", "Tata Letak"),
+        ),
+        (
+            SettingsSection::General,
+            "gen",
+            IconId::Sliders,
+            tr_s("General", "Umum"),
+        ),
     ];
 
     let cur_sec_idx = sec_index(state.section);
@@ -209,7 +236,13 @@ pub fn draw_settings(
     let mut sy = side.y + 8.0;
     for (sec, k, icon, label) in sections {
         let r = Rect::new(side.x + 2.0, sy, side.w - 8.0, 30.0);
-        let h = hits.register(format!("set_sec_{}", k), r, CursorKind::Pointer, None, input);
+        let h = hits.register(
+            format!("set_sec_{}", k),
+            r,
+            CursorKind::Pointer,
+            None,
+            input,
+        );
         let active = state.section == sec;
         if !active && h.hovered {
             d2d.fill_rounded_rect(r, 9.0, Color::white(0.05));
@@ -231,7 +264,12 @@ pub fn draw_settings(
                 .vcenter(),
         );
         if sec == SettingsSection::General && state.update_info.is_some() {
-            d2d.fill_circle(r.right() - 10.0, r.center_y(), 3.0, Color::rgb(52, 211, 153));
+            d2d.fill_circle(
+                r.right() - 10.0,
+                r.center_y(),
+                3.0,
+                Color::rgb(52, 211, 153),
+            );
         }
         if h.clicked && state.section != sec {
             state.section = sec;
@@ -278,7 +316,9 @@ pub fn draw_settings(
     // Right scrollable pane directly on Obsidian dark background
     let inner = body.inset(4.0, 4.0);
     let s_idx = sec_index(state.section);
-    state.scroll.update_bounds(inner.h, state.measured_h[s_idx], input);
+    state
+        .scroll
+        .update_bounds(inner.h, state.measured_h[s_idx], input);
     state.scroll.handle_wheel(inner, false, input);
 
     d2d.push_clip_rect(inner);
@@ -307,17 +347,34 @@ pub fn draw_settings(
 
     match state.section {
         SettingsSection::Notch => {
-            y = group_label(d2d, inner.x, y, w, tr_s("Appearance & Clock", "Tampilan & Jam"));
+            y = group_label(
+                d2d,
+                inner.x,
+                y,
+                w,
+                tr_s("Appearance & Clock", "Tampilan & Jam"),
+            );
             draw_card_box(d2d, Rect::new(inner.x, y, w, 176.0));
             d2d.draw_text(
                 tr_s("Bar Shape", "Bentuk Bar"),
                 Rect::new(inner.x + 12.0, y + 6.0, 190.0, 18.0),
-                &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
             );
             d2d.draw_text(
-                tr_s("Notch sticks to top · Floating Island + bottom tabs", "Notch menempel di atas · Floating Island + tab bawah"),
+                tr_s(
+                    "Notch sticks to top · Floating Island + bottom tabs",
+                    "Notch menempel di atas · Floating Island + tab bawah",
+                ),
                 Rect::new(inner.x + 12.0, y + 25.0, (w - 186.0).max(120.0), 16.0),
-                &TextStyle::default().size(10.0).color(Color::white(0.48)).vcenter().ellipsis(),
+                &TextStyle::default()
+                    .size(10.0)
+                    .color(Color::white(0.48))
+                    .vcenter()
+                    .ellipsis(),
             );
             if let Some(mode) = draw_segmented(
                 d2d,
@@ -343,7 +400,11 @@ pub fn draw_settings(
             d2d.draw_text(
                 tr_s("Notch Size", "Ukuran Notch"),
                 Rect::new(inner.x + 12.0, y, 130.0, 40.0),
-                &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
             );
             if let Some(sz) = draw_segmented(
                 d2d,
@@ -380,12 +441,23 @@ pub fn draw_settings(
             d2d.draw_text(
                 tr_s("Clock Format", "Format Jam"),
                 Rect::new(inner.x + 12.0, y + 6.0, 190.0, 18.0),
-                &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
             );
             d2d.draw_text(
-                tr_s("24-Hour (21:30) · 12-Hour (9:30 PM)", "24 Jam (21:30) · 12 Jam (9:30 PM)"),
+                tr_s(
+                    "24-Hour (21:30) · 12-Hour (9:30 PM)",
+                    "24 Jam (21:30) · 12 Jam (9:30 PM)",
+                ),
                 Rect::new(inner.x + 12.0, y + 25.0, (w - 196.0).max(120.0), 16.0),
-                &TextStyle::default().size(10.0).color(Color::white(0.48)).vcenter().ellipsis(),
+                &TextStyle::default()
+                    .size(10.0)
+                    .color(Color::white(0.48))
+                    .vcenter()
+                    .ellipsis(),
             );
             if let Some(tf) = draw_segmented(
                 d2d,
@@ -411,7 +483,11 @@ pub fn draw_settings(
             d2d.draw_text(
                 tr_s("Language", "Bahasa"),
                 Rect::new(inner.x + 12.0, y, 150.0, 40.0),
-                &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
             );
             if let Some(lang) = draw_segmented(
                 d2d,
@@ -466,7 +542,14 @@ pub fn draw_settings(
                 let rh = if detail.is_some() { 48.0 } else { 38.0 };
                 let row_r = Rect::new(inner.x, y, w, rh);
                 if i > 0 {
-                    d2d.draw_line(row_r.x + 12.0, row_r.y, row_r.right() - 12.0, row_r.y, 1.0, Color::white(0.06));
+                    d2d.draw_line(
+                        row_r.x + 12.0,
+                        row_r.y,
+                        row_r.right() - 12.0,
+                        row_r.y,
+                        1.0,
+                        Color::white(0.06),
+                    );
                 }
                 if let Some(v) = grouped_toggle_row(
                     d2d,
@@ -488,7 +571,10 @@ pub fn draw_settings(
             d2d.draw_text(
                 "AI CLI Usage (Local)",
                 Rect::new(inner.x + 2.0, y, w - 76.0, 16.0),
-                &TextStyle::default().size(11.0).medium().color(Color::white(0.45)),
+                &TextStyle::default()
+                    .size(11.0)
+                    .medium()
+                    .color(Color::white(0.45)),
             );
             if draw_pill_btn(
                 d2d,
@@ -510,10 +596,30 @@ pub fn draw_settings(
 
             let rows: Vec<(&str, &str, String, bool)> = if ai_limits.is_empty() {
                 vec![
-                    ("claude", "Claude Code", "Scanning Claude Code...".to_string(), false),
-                    ("codex", "OpenAI Codex CLI", "Scanning Codex CLI...".to_string(), false),
-                    ("agy_5h", "Antigravity (AGY · 5 Hours)", "Scanning agy usage...".to_string(), false),
-                    ("agy_weekly", "Antigravity (AGY · Weekly)", "Scanning agy usage...".to_string(), false),
+                    (
+                        "claude",
+                        "Claude Code",
+                        "Scanning Claude Code...".to_string(),
+                        false,
+                    ),
+                    (
+                        "codex",
+                        "OpenAI Codex CLI",
+                        "Scanning Codex CLI...".to_string(),
+                        false,
+                    ),
+                    (
+                        "agy_5h",
+                        "Antigravity (AGY · 5 Hours)",
+                        "Scanning agy usage...".to_string(),
+                        false,
+                    ),
+                    (
+                        "agy_weekly",
+                        "Antigravity (AGY · Weekly)",
+                        "Scanning agy usage...".to_string(),
+                        false,
+                    ),
                 ]
             } else {
                 ai_limits
@@ -602,7 +708,14 @@ pub fn draw_settings(
             for (i, (hit_id, key, lbl, detail, cur)) in closed_rows.iter().enumerate() {
                 let row_r = Rect::new(inner.x, y, w, 48.0);
                 if i > 0 {
-                    d2d.draw_line(row_r.x + 12.0, row_r.y, row_r.right() - 12.0, row_r.y, 1.0, Color::white(0.06));
+                    d2d.draw_line(
+                        row_r.x + 12.0,
+                        row_r.y,
+                        row_r.right() - 12.0,
+                        row_r.y,
+                        1.0,
+                        Color::white(0.06),
+                    );
                 }
                 if let Some(v) = grouped_toggle_row(
                     d2d,
@@ -622,6 +735,50 @@ pub fn draw_settings(
                 }
                 y += 48.0;
             }
+            y += 14.0;
+            y = group_label(d2d, inner.x, y, w, "Notch background");
+            let bg_h = 62.0;
+            draw_card_box(d2d, Rect::new(inner.x, y, w, bg_h));
+            d2d.draw_text(
+                "Background image",
+                Rect::new(inner.x + 12.0, y + 7.0, w - 170.0, 18.0),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
+            );
+            d2d.draw_text(
+                if settings.notch_background_image.is_empty() {
+                    "No image selected"
+                } else {
+                    "JPG or PNG selected"
+                },
+                Rect::new(inner.x + 12.0, y + 28.0, w - 170.0, 16.0),
+                &TextStyle::default()
+                    .size(10.0)
+                    .color(Color::white(0.48))
+                    .vcenter()
+                    .ellipsis(),
+            );
+            if draw_pill_btn(
+                d2d,
+                hits,
+                "set_notch_bg_pick",
+                Rect::new(inner.x + w - 150.0, y + 9.0, 138.0, 24.0),
+                if settings.notch_background_image.is_empty() {
+                    "Choose Image..."
+                } else {
+                    "Change Image..."
+                },
+                false,
+                Some(accent),
+                input,
+            ) {
+                pick_notch_background(ui.get_hwnd(), ui);
+            }
+            y += bg_h;
+
         }
 
         SettingsSection::Companion => {
@@ -630,7 +787,11 @@ pub fn draw_settings(
             let mode_h = 40.0;
             let sleep_h = 40.0;
             let dur_h = 40.0;
-            let photo_row_h = if settings.avatar == "photo" { 38.0 } else { 0.0 };
+            let photo_row_h = if settings.avatar == "photo" {
+                38.0
+            } else {
+                0.0
+            };
             let card_h = char_h + mode_h + sleep_h + dur_h + photo_row_h;
             draw_card_box(d2d, Rect::new(inner.x, y, w, card_h));
 
@@ -638,7 +799,11 @@ pub fn draw_settings(
             d2d.draw_text(
                 "Character",
                 Rect::new(inner.x + 12.0, y + 6.0, w - 24.0, 18.0),
-                &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
             );
             let species = [
                 ("ghost", "Ghost"),
@@ -694,13 +859,34 @@ pub fn draw_settings(
                 input,
             );
             if p_act {
-                d2d.fill_circle(p_cell.center_x(), p_cell.center_y(), 16.0, Color::white(0.14));
+                d2d.fill_circle(
+                    p_cell.center_x(),
+                    p_cell.center_y(),
+                    16.0,
+                    Color::white(0.14),
+                );
             } else if ph.hovered {
-                d2d.fill_circle(p_cell.center_x(), p_cell.center_y(), 16.0, Color::white(0.07));
+                d2d.fill_circle(
+                    p_cell.center_x(),
+                    p_cell.center_y(),
+                    16.0,
+                    Color::white(0.07),
+                );
             }
             if !custom_photo.is_empty() {
-                let img_r = Rect::new(p_cell.center_x() - 11.0, p_cell.center_y() - 11.0, 22.0, 22.0);
-                d2d.draw_image(custom_photo, img_r, 11.0, if p_act || ph.hovered { 1.0 } else { 0.65 }, true);
+                let img_r = Rect::new(
+                    p_cell.center_x() - 11.0,
+                    p_cell.center_y() - 11.0,
+                    22.0,
+                    22.0,
+                );
+                d2d.draw_image(
+                    custom_photo,
+                    img_r,
+                    11.0,
+                    if p_act || ph.hovered { 1.0 } else { 0.65 },
+                    true,
+                );
             } else {
                 d2d.draw_icon(
                     IconId::Image,
@@ -721,18 +907,32 @@ pub fn draw_settings(
             y += char_h;
 
             if settings.avatar == "photo" {
-                d2d.draw_line(inner.x + 12.0, y, inner.x + w - 12.0, y, 1.0, Color::white(0.06));
+                d2d.draw_line(
+                    inner.x + 12.0,
+                    y,
+                    inner.x + w - 12.0,
+                    y,
+                    1.0,
+                    Color::white(0.06),
+                );
                 d2d.draw_text(
                     "Custom photo",
                     Rect::new(inner.x + 12.0, y, w - 140.0, photo_row_h),
-                    &TextStyle::default().size(12.0).color(Color::white(0.88)).vcenter(),
+                    &TextStyle::default()
+                        .size(12.0)
+                        .color(Color::white(0.88))
+                        .vcenter(),
                 );
                 if draw_pill_btn(
                     d2d,
                     hits,
                     "set_pick_photo",
                     Rect::new(inner.x + w - 122.0, y + 7.0, 110.0, 24.0),
-                    if custom_photo.is_empty() { "Choose Photo..." } else { "Change Photo..." },
+                    if custom_photo.is_empty() {
+                        "Choose Photo..."
+                    } else {
+                        "Change Photo..."
+                    },
                     false,
                     Some(accent),
                     input,
@@ -743,11 +943,22 @@ pub fn draw_settings(
             }
 
             // 2. Mode segmented row
-            d2d.draw_line(inner.x + 12.0, y, inner.x + w - 12.0, y, 1.0, Color::white(0.06));
+            d2d.draw_line(
+                inner.x + 12.0,
+                y,
+                inner.x + w - 12.0,
+                y,
+                1.0,
+                Color::white(0.06),
+            );
             d2d.draw_text(
                 "Mode",
                 Rect::new(inner.x + 12.0, y, 120.0, mode_h),
-                &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
             );
             if let Some(m) = draw_segmented(
                 d2d,
@@ -769,11 +980,22 @@ pub fn draw_settings(
             y += mode_h;
 
             // 2b. Auto Sleep segmented row
-            d2d.draw_line(inner.x + 12.0, y, inner.x + w - 12.0, y, 1.0, Color::white(0.06));
+            d2d.draw_line(
+                inner.x + 12.0,
+                y,
+                inner.x + w - 12.0,
+                y,
+                1.0,
+                Color::white(0.06),
+            );
             d2d.draw_text(
                 "Auto Sleep",
                 Rect::new(inner.x + 12.0, y, 120.0, sleep_h),
-                &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
             );
             let sleep_val = match settings.companion_sleeps.as_str() {
                 "time" => "night",
@@ -799,11 +1021,22 @@ pub fn draw_settings(
             y += sleep_h;
 
             // 3. Focus duration segmented row
-            d2d.draw_line(inner.x + 12.0, y, inner.x + w - 12.0, y, 1.0, Color::white(0.06));
+            d2d.draw_line(
+                inner.x + 12.0,
+                y,
+                inner.x + w - 12.0,
+                y,
+                1.0,
+                Color::white(0.06),
+            );
             d2d.draw_text(
                 "Focus duration",
                 Rect::new(inner.x + 12.0, y, 140.0, dur_h),
-                &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
             );
             let cur_min_s = settings.focus_minutes.to_string();
             if let Some(chosen) = draw_segmented(
@@ -890,7 +1123,11 @@ pub fn draw_settings(
 
             let has_id_voice = voice_mgr.has_indonesian_voice();
             let row2_h = if !has_id_voice { 32.0 } else { 0.0 };
-            let msg_h = if state.mic_test_msg.is_empty() { 0.0 } else { 22.0 };
+            let msg_h = if state.mic_test_msg.is_empty() {
+                0.0
+            } else {
+                22.0
+            };
             let act_h = 44.0 + row2_h + msg_h;
             let dd_item_h = 30.0_f32;
             let dd_panel_h = 10.0 + (voice_opts.len() as f32) * dd_item_h;
@@ -1141,7 +1378,14 @@ pub fn draw_settings(
                 y += 48.0;
             }
 
-            d2d.draw_line(inner.x + 12.0, y, inner.x + w - 12.0, y, 1.0, Color::white(0.06));
+            d2d.draw_line(
+                inner.x + 12.0,
+                y,
+                inner.x + w - 12.0,
+                y,
+                1.0,
+                Color::white(0.06),
+            );
             if draw_pill_btn(
                 d2d,
                 hits,
@@ -1162,7 +1406,11 @@ pub fn draw_settings(
                 hits,
                 "set_test_mic",
                 Rect::new(inner.x + 108.0, y + 10.0, 118.0, 24.0),
-                if state.mic_testing { "Recording 5s..." } else { "Test Mic (5s)" },
+                if state.mic_testing {
+                    "Recording 5s..."
+                } else {
+                    "Test Mic (5s)"
+                },
                 state.mic_testing,
                 Some(Color::rgb(255, 159, 10)),
                 input,
@@ -1170,8 +1418,7 @@ pub fn draw_settings(
             {
                 if !whisper::is_available() {
                     state.mic_test_msg =
-                        "Whisper model not installed — download CPU or CUDA below."
-                            .to_string();
+                        "Whisper model not installed — download CPU or CUDA below.".to_string();
                 } else {
                     state.mic_testing = true;
                     state.mic_test_msg = "Listening for 4.5 seconds...".to_string();
@@ -1198,7 +1445,10 @@ pub fn draw_settings(
                 d2d.draw_text(
                     &state.mic_test_msg,
                     Rect::new(inner.x + 12.0, y + 40.0 + row2_h, w - 24.0, 18.0),
-                    &TextStyle::default().size(10.5).color(Color::white(0.75)).ellipsis(),
+                    &TextStyle::default()
+                        .size(10.5)
+                        .color(Color::white(0.75))
+                        .ellipsis(),
                 );
             }
             y += act_h + 14.0;
@@ -1321,7 +1571,9 @@ pub fn draw_settings(
                     state.whisper_dl_mb = 0.0;
                     state.whisper_dl_total_mb = if has_model { 8.8 } else { 190.1 };
                     state.whisper_dl_msg.clear();
-                    voice_mgr.downloader.start(WhisperBackendKind::Cpu, rt, ui.clone());
+                    voice_mgr
+                        .downloader
+                        .start(WhisperBackendKind::Cpu, rt, ui.clone());
                 }
 
                 if draw_pill_btn(
@@ -1345,7 +1597,9 @@ pub fn draw_settings(
                     state.whisper_dl_mb = 0.0;
                     state.whisper_dl_total_mb = if has_model { 701.5 } else { 882.8 };
                     state.whisper_dl_msg.clear();
-                    voice_mgr.downloader.start(WhisperBackendKind::Cuda, rt, ui.clone());
+                    voice_mgr
+                        .downloader
+                        .start(WhisperBackendKind::Cuda, rt, ui.clone());
                 }
 
                 if !state.whisper_dl_msg.is_empty() {
@@ -1382,25 +1636,26 @@ pub fn draw_settings(
                         voice_mgr.hotkeys.set_paused(false);
                         break;
                     }
-                    if let Some(combo) = hotkey::format_hotkey_key_event(ev.vk, ev.ctrl, ev.alt, ev.shift) {
+                    if let Some(combo) =
+                        hotkey::format_hotkey_key_event(ev.vk, ev.ctrl, ev.alt, ev.shift)
+                    {
                         let cur = [
                             settings.hotkey_voice.as_str(),
                             settings.hotkey_dictate.as_str(),
                             settings.hotkey_ask.as_str(),
-                            settings.hotkey_chat.as_str(),
                             settings.hotkey_screen_ai.as_str(),
                         ];
                         let dup = cur.iter().enumerate().any(|(j, existing)| {
                             j != rec_idx && existing.eq_ignore_ascii_case(&combo)
                         });
                         if dup {
-                            state.hotkey_err = format!("Shortcut {} sudah dipakai aksi lain.", combo);
+                            state.hotkey_err =
+                                format!("Shortcut {} sudah dipakai aksi lain.", combo);
                         } else {
                             let setting_keys = [
                                 "hotkeyVoice",
                                 "hotkeyDictate",
                                 "hotkeyAsk",
-                                "hotkeyChat",
                                 "hotkeyScreenAi",
                             ];
                             let mut next = HotkeyBindings::from_settings(settings);
@@ -1408,8 +1663,7 @@ pub fn draw_settings(
                                 0 => next.voice = combo.clone(),
                                 1 => next.dictate = combo.clone(),
                                 2 => next.ask = combo.clone(),
-                                3 => next.chat = combo.clone(),
-                                4 => next.screen_ai = combo.clone(),
+                                3 => next.screen_ai = combo.clone(),
                                 _ => {}
                             }
                             patch_str(store, ui, setting_keys[rec_idx], &combo);
@@ -1431,11 +1685,10 @@ pub fn draw_settings(
             } else {
                 String::new()
             };
-            let hk_rows: [(&str, &str); 5] = [
+            let hk_rows: [(&str, &str); 4] = [
                 ("Live Voice AI", settings.hotkey_voice.as_str()),
                 ("Dictate to Cursor", settings.hotkey_dictate.as_str()),
                 ("Ask AI", settings.hotkey_ask.as_str()),
-                ("Chat AI", settings.hotkey_chat.as_str()),
                 ("Full Screen to AI", settings.hotkey_screen_ai.as_str()),
             ];
             let err_h = if err_text.is_empty() { 0.0 } else { 22.0 };
@@ -1456,7 +1709,12 @@ pub fn draw_settings(
                 }
                 d2d.draw_text(
                     lbl,
-                    Rect::new(row_r.x + 12.0, row_r.y, (row_r.w - 160.0).max(80.0), row_r.h),
+                    Rect::new(
+                        row_r.x + 12.0,
+                        row_r.y,
+                        (row_r.w - 160.0).max(80.0),
+                        row_r.h,
+                    ),
                     &TextStyle::default()
                         .size(12.0)
                         .medium()
@@ -1491,9 +1749,19 @@ pub fn draw_settings(
                 y += 36.0;
             }
 
-            d2d.draw_line(inner.x + 12.0, y, inner.x + w - 12.0, y, 1.0, Color::white(0.06));
+            d2d.draw_line(
+                inner.x + 12.0,
+                y,
+                inner.x + w - 12.0,
+                y,
+                1.0,
+                Color::white(0.06),
+            );
             d2d.draw_text(
-                tr_s("Click a shortcut then press new keys • Esc: Cancel", "Klik shortcut lalu tekan kombinasi baru • Esc: Batal"),
+                tr_s(
+                    "Click a shortcut then press new keys • Esc: Cancel",
+                    "Klik shortcut lalu tekan kombinasi baru • Esc: Batal",
+                ),
                 Rect::new(inner.x + 12.0, y, (w - 132.0).max(80.0), 38.0),
                 &TextStyle::default()
                     .size(10.5)
@@ -1514,10 +1782,15 @@ pub fn draw_settings(
                 let def = HotkeyBindings::default();
                 let mut m = Map::new();
                 m.insert("hotkeyVoice".to_string(), Value::String(def.voice.clone()));
-                m.insert("hotkeyDictate".to_string(), Value::String(def.dictate.clone()));
+                m.insert(
+                    "hotkeyDictate".to_string(),
+                    Value::String(def.dictate.clone()),
+                );
                 m.insert("hotkeyAsk".to_string(), Value::String(def.ask.clone()));
-                m.insert("hotkeyChat".to_string(), Value::String(def.chat.clone()));
-                m.insert("hotkeyScreenAi".to_string(), Value::String(def.screen_ai.clone()));
+                m.insert(
+                    "hotkeyScreenAi".to_string(),
+                    Value::String(def.screen_ai.clone()),
+                );
                 store.patch_settings(Some(ui), m);
                 state.recording_hotkey = None;
                 state.hotkey_err.clear();
@@ -1554,7 +1827,14 @@ pub fn draw_settings(
             for (i, (k, lbl)) in tabs.iter().enumerate() {
                 let row_r = Rect::new(inner.x, y, w, 38.0);
                 if i > 0 {
-                    d2d.draw_line(row_r.x + 12.0, row_r.y, row_r.right() - 12.0, row_r.y, 1.0, Color::white(0.06));
+                    d2d.draw_line(
+                        row_r.x + 12.0,
+                        row_r.y,
+                        row_r.right() - 12.0,
+                        row_r.y,
+                        1.0,
+                        Color::white(0.06),
+                    );
                 }
                 let is_vis = !settings.hidden_views.iter().any(|h| h == k);
                 if let Some(next_vis) = grouped_toggle_row(
@@ -1589,7 +1869,11 @@ pub fn draw_settings(
             d2d.draw_text(
                 "Style",
                 Rect::new(inner.x + 12.0, y, 120.0, 40.0),
-                &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                &TextStyle::default()
+                    .size(12.0)
+                    .medium()
+                    .color(Color::white(0.92))
+                    .vcenter(),
             );
             if let Some(st_id) = draw_segmented(
                 d2d,
@@ -1607,7 +1891,14 @@ pub fn draw_settings(
                 }
             }
             y += 40.0;
-            d2d.draw_line(inner.x + 12.0, y, inner.x + w - 12.0, y, 1.0, Color::white(0.06));
+            d2d.draw_line(
+                inner.x + 12.0,
+                y,
+                inner.x + w - 12.0,
+                y,
+                1.0,
+                Color::white(0.06),
+            );
             if let Some(v) = grouped_toggle_row(
                 d2d,
                 hits,
@@ -1622,7 +1913,14 @@ pub fn draw_settings(
                 patch_bool(store, ui, "ambientVideo", v);
             }
             y += 48.0;
-            d2d.draw_line(inner.x + 12.0, y, inner.x + w - 12.0, y, 1.0, Color::white(0.06));
+            d2d.draw_line(
+                inner.x + 12.0,
+                y,
+                inner.x + w - 12.0,
+                y,
+                1.0,
+                Color::white(0.06),
+            );
             if let Some(v) = grouped_toggle_row(
                 d2d,
                 hits,
@@ -1666,7 +1964,10 @@ pub fn draw_settings(
                 "set_upd_repo_head",
                 head_r,
                 CursorKind::Pointer,
-                Some("Open Cloud GitHub repository (github.com/Sarvajit007/cloud_island)".to_string()),
+                Some(
+                    "Open Cloud GitHub repository (github.com/Sarvajit007/cloud_island)"
+                        .to_string(),
+                ),
                 input,
             );
             d2d.draw_text(
@@ -1868,28 +2169,38 @@ pub fn draw_settings(
             ];
             for (hit_id, key, lbl, detail, cur, dis) in sys_detail_rows {
                 let rr = Rect::new(inner.x, y, w, 48.0);
-                d2d.draw_line(rr.x + 12.0, rr.y, rr.right() - 12.0, rr.y, 1.0, Color::white(0.06));
-                if let Some(v) = grouped_toggle_row(
-                    d2d,
-                    hits,
-                    hit_id,
-                    rr,
-                    lbl,
-                    Some(detail),
-                    cur,
-                    dis,
-                    input,
-                ) {
+                d2d.draw_line(
+                    rr.x + 12.0,
+                    rr.y,
+                    rr.right() - 12.0,
+                    rr.y,
+                    1.0,
+                    Color::white(0.06),
+                );
+                if let Some(v) =
+                    grouped_toggle_row(d2d, hits, hit_id, rr, lbl, Some(detail), cur, dis, input)
+                {
                     patch_bool(store, ui, key, v);
                 }
                 y += 48.0;
             }
             if has_multi_disp {
-                d2d.draw_line(inner.x + 12.0, y, inner.x + w - 12.0, y, 1.0, Color::white(0.06));
+                d2d.draw_line(
+                    inner.x + 12.0,
+                    y,
+                    inner.x + w - 12.0,
+                    y,
+                    1.0,
+                    Color::white(0.06),
+                );
                 d2d.draw_text(
                     "Display",
                     Rect::new(inner.x + 12.0, y, 90.0, 40.0),
-                    &TextStyle::default().size(12.0).medium().color(Color::white(0.92)).vcenter(),
+                    &TextStyle::default()
+                        .size(12.0)
+                        .medium()
+                        .color(Color::white(0.92))
+                        .vcenter(),
                 );
                 let mut dx = inner.x + 110.0;
                 for (i, mon) in state.displays.iter().take(4).enumerate() {
@@ -1920,9 +2231,17 @@ pub fn draw_settings(
             y += 14.0;
 
             y = group_label(d2d, inner.x, y, w, "AI Providers (Auto-Fallback)");
-            let msg_extra = if !state.router_msg.is_empty() { 22.0 } else { 0.0 };
-            let mod_extra = if !state.router_models.is_empty() { 30.0 } else { 0.0 };
-            let r_card_h = 460.0 + msg_extra + mod_extra;
+            let msg_extra = if !state.router_msg.is_empty() {
+                22.0
+            } else {
+                0.0
+            };
+            let mod_extra = if !state.router_models.is_empty() {
+                30.0
+            } else {
+                0.0
+            };
+            let r_card_h = 555.0 + msg_extra + mod_extra;
             draw_card_box(d2d, Rect::new(inner.x, y, w, r_card_h));
 
             let rx = inner.x + 12.0;
@@ -1935,12 +2254,19 @@ pub fn draw_settings(
             d2d.draw_text(
                 "AI Priority",
                 Rect::new(rx, y, prio_lbl_w, 16.0),
-                &TextStyle::default().size(11.5).medium().color(Color::white(0.90)).vcenter(),
+                &TextStyle::default()
+                    .size(11.5)
+                    .medium()
+                    .color(Color::white(0.90))
+                    .vcenter(),
             );
             d2d.draw_text(
                 "Auto fallback on rate limit (429) or failure",
                 Rect::new(rx, y + 16.0, prio_lbl_w, 14.0),
-                &TextStyle::default().size(9.5).color(Color::white(0.45)).ellipsis(),
+                &TextStyle::default()
+                    .size(9.5)
+                    .color(Color::white(0.45))
+                    .ellipsis(),
             );
             if let Some(prio) = draw_segmented(
                 d2d,
@@ -1951,6 +2277,7 @@ pub fn draw_settings(
                     ("auto", "Auto"),
                     ("gemini", "Gemini"),
                     ("openai", "OpenAI"),
+                    ("manus", "Manus"),
                     ("router", "Router"),
                 ],
                 &settings.dn_ai_primary_provider,
@@ -1967,14 +2294,50 @@ pub fn draw_settings(
             d2d.draw_text(
                 "Google Gemini (AI Studio)",
                 Rect::new(rx, y, rw, 15.0),
-                &TextStyle::default().size(10.5).semibold().color(Color::rgb(125, 211, 252)).vcenter(),
+                &TextStyle::default()
+                    .size(10.5)
+                    .semibold()
+                    .color(Color::rgb(125, 211, 252))
+                    .vcenter(),
             );
             y += 18.0;
-            d2d.draw_text("Gemini Key", Rect::new(rx, y, 96.0, 24.0), &TextStyle::default().size(11.0).color(Color::white(0.72)).vcenter());
-            state.gemini_key_inp.draw(d2d, hits, "set_g_key", Rect::new(rx + 100.0, y, rw - 100.0, 25.0), "Paste AI Studio API Key (AIza...)", true, None, input);
+            d2d.draw_text(
+                "Gemini Key",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.gemini_key_inp.draw(
+                d2d,
+                hits,
+                "set_g_key",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "Paste AI Studio API Key (AIza...)",
+                true,
+                None,
+                input,
+            );
             y += 30.0;
-            d2d.draw_text("Gemini Model", Rect::new(rx, y, 96.0, 24.0), &TextStyle::default().size(11.0).color(Color::white(0.72)).vcenter());
-            state.gemini_model_inp.draw(d2d, hits, "set_g_mod", Rect::new(rx + 100.0, y, rw - 100.0, 25.0), "Default: gemini-2.5-flash", false, None, input);
+            d2d.draw_text(
+                "Gemini Model",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.gemini_model_inp.draw(
+                d2d,
+                hits,
+                "set_g_mod",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "Default: gemini-2.5-flash",
+                false,
+                None,
+                input,
+            );
             y += 30.0;
             d2d.draw_line(rx, y + 2.0, rx + rw, y + 2.0, 1.0, Color::white(0.06));
             y += 10.0;
@@ -1983,36 +2346,192 @@ pub fn draw_settings(
             d2d.draw_text(
                 "OpenAI-Compatible (OpenAI / Groq / OpenRouter)",
                 Rect::new(rx, y, rw, 15.0),
-                &TextStyle::default().size(10.5).semibold().color(Color::white(0.84)).vcenter(),
+                &TextStyle::default()
+                    .size(10.5)
+                    .semibold()
+                    .color(Color::white(0.84))
+                    .vcenter(),
             );
             y += 18.0;
-            d2d.draw_text("Endpoint URL", Rect::new(rx, y, 96.0, 24.0), &TextStyle::default().size(11.0).color(Color::white(0.72)).vcenter());
-            state.openai_url_inp.draw(d2d, hits, "set_oa_url", Rect::new(rx + 100.0, y, rw - 100.0, 25.0), "e.g. https://api.openai.com/v1", false, None, input);
+            d2d.draw_text(
+                "Endpoint URL",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.openai_url_inp.draw(
+                d2d,
+                hits,
+                "set_oa_url",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "e.g. https://api.openai.com/v1",
+                false,
+                None,
+                input,
+            );
             y += 30.0;
-            d2d.draw_text("API Key", Rect::new(rx, y, 96.0, 24.0), &TextStyle::default().size(11.0).color(Color::white(0.72)).vcenter());
-            state.openai_key_inp.draw(d2d, hits, "set_oa_key", Rect::new(rx + 100.0, y, rw - 100.0, 25.0), "sk-...", true, None, input);
+            d2d.draw_text(
+                "API Key",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.openai_key_inp.draw(
+                d2d,
+                hits,
+                "set_oa_key",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "sk-...",
+                true,
+                None,
+                input,
+            );
             y += 30.0;
-            d2d.draw_text("Model", Rect::new(rx, y, 96.0, 24.0), &TextStyle::default().size(11.0).color(Color::white(0.72)).vcenter());
-            state.openai_model_inp.draw(d2d, hits, "set_oa_mod", Rect::new(rx + 100.0, y, rw - 100.0, 25.0), "e.g. gpt-4o-mini", false, None, input);
+            d2d.draw_text(
+                "Model",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.openai_model_inp.draw(
+                d2d,
+                hits,
+                "set_oa_mod",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "e.g. gpt-4o-mini",
+                false,
+                None,
+                input,
+            );
             y += 30.0;
             d2d.draw_line(rx, y + 2.0, rx + rw, y + 2.0, 1.0, Color::white(0.06));
             y += 10.0;
 
-            // 3. Local / Custom LLM Endpoint
+            // 3. Manus API v2 task agent
+            d2d.draw_text(
+                "Manus (API v2 task agent)",
+                Rect::new(rx, y, rw, 15.0),
+                &TextStyle::default()
+                    .size(10.5)
+                    .semibold()
+                    .color(Color::rgb(196, 181, 253))
+                    .vcenter(),
+            );
+            y += 18.0;
+            d2d.draw_text(
+                "API Key",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.manus_key_inp.draw(
+                d2d,
+                hits,
+                "set_m_key",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "Paste Manus API key",
+                true,
+                None,
+                input,
+            );
+            y += 30.0;
+            d2d.draw_text(
+                "Agent Profile",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.manus_profile_inp.draw(
+                d2d,
+                hits,
+                "set_m_profile",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "standard, lite, or max",
+                false,
+                None,
+                input,
+            );
+            y += 30.0;
+            d2d.draw_line(rx, y + 2.0, rx + rw, y + 2.0, 1.0, Color::white(0.06));
+            y += 10.0;
+
+            // 4. Local / Custom LLM Endpoint
             d2d.draw_text(
                 "Local / Custom LLM (Ollama / Custom)",
                 Rect::new(rx, y, rw, 15.0),
-                &TextStyle::default().size(10.5).semibold().color(Color::white(0.84)).vcenter(),
+                &TextStyle::default()
+                    .size(10.5)
+                    .semibold()
+                    .color(Color::white(0.84))
+                    .vcenter(),
             );
             y += 18.0;
-            d2d.draw_text("Router URL", Rect::new(rx, y, 96.0, 24.0), &TextStyle::default().size(11.0).color(Color::white(0.72)).vcenter());
-            state.router_url_inp.draw(d2d, hits, "set_r_url", Rect::new(rx + 100.0, y, rw - 100.0, 25.0), "e.g. http://localhost:11434", false, None, input);
+            d2d.draw_text(
+                "Router URL",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.router_url_inp.draw(
+                d2d,
+                hits,
+                "set_r_url",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "e.g. http://localhost:11434",
+                false,
+                None,
+                input,
+            );
             y += 30.0;
-            d2d.draw_text("API Key", Rect::new(rx, y, 96.0, 24.0), &TextStyle::default().size(11.0).color(Color::white(0.72)).vcenter());
-            state.router_key_inp.draw(d2d, hits, "set_r_key", Rect::new(rx + 100.0, y, rw - 100.0, 25.0), "Optional for localhost / sk-...", true, None, input);
+            d2d.draw_text(
+                "API Key",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.router_key_inp.draw(
+                d2d,
+                hits,
+                "set_r_key",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "Optional for localhost / sk-...",
+                true,
+                None,
+                input,
+            );
             y += 30.0;
-            d2d.draw_text("Default Model", Rect::new(rx, y, 96.0, 24.0), &TextStyle::default().size(11.0).color(Color::white(0.72)).vcenter());
-            state.router_model_inp.draw(d2d, hits, "set_r_mod", Rect::new(rx + 100.0, y, rw - 100.0, 25.0), "e.g. qwen2.5:7b", false, None, input);
+            d2d.draw_text(
+                "Default Model",
+                Rect::new(rx, y, 96.0, 24.0),
+                &TextStyle::default()
+                    .size(11.0)
+                    .color(Color::white(0.72))
+                    .vcenter(),
+            );
+            state.router_model_inp.draw(
+                d2d,
+                hits,
+                "set_r_mod",
+                Rect::new(rx + 100.0, y, rw - 100.0, 25.0),
+                "e.g. qwen2.5:7b",
+                false,
+                None,
+                input,
+            );
             y += 30.0;
             d2d.draw_line(rx, y + 2.0, rx + rw, y + 2.0, 1.0, Color::white(0.06));
             y += 10.0;
@@ -2021,12 +2540,19 @@ pub fn draw_settings(
             d2d.draw_text(
                 "AI Access",
                 Rect::new(rx, y, (rw - 150.0).max(80.0), 17.0),
-                &TextStyle::default().size(11.5).medium().color(Color::white(0.88)).vcenter(),
+                &TextStyle::default()
+                    .size(11.5)
+                    .medium()
+                    .color(Color::white(0.88))
+                    .vcenter(),
             );
             d2d.draw_text(
                 "Auto: approve key actions only • Manual: ask every action",
                 Rect::new(rx, y + 17.0, (rw - 150.0).max(80.0), 15.0),
-                &TextStyle::default().size(9.5).color(Color::white(0.45)).ellipsis(),
+                &TextStyle::default()
+                    .size(9.5)
+                    .color(Color::white(0.45))
+                    .ellipsis(),
             );
             if let Some(mode) = draw_segmented(
                 d2d,
@@ -2073,10 +2599,15 @@ pub fn draw_settings(
                     "dnOpenaiModel".to_string(),
                     Value::String(state.openai_model_inp.text.trim().to_string()),
                 );
+                m.insert(
+                    "dnManusProfile".to_string(),
+                    Value::String(state.manus_profile_inp.text.trim().to_string()),
+                );
                 store.patch_settings(Some(ui), m);
                 let _ = store.write_router_api_key(Some(ui), state.router_key_inp.text.trim());
                 let _ = store.write_gemini_api_key(Some(ui), state.gemini_key_inp.text.trim());
                 let _ = store.write_openai_api_key(Some(ui), state.openai_key_inp.text.trim());
+                let _ = store.write_manus_api_key(Some(ui), state.manus_key_inp.text.trim());
                 state.router_msg = "AI configuration saved (DPAPI encrypted).".to_string();
             }
 
@@ -2127,7 +2658,10 @@ pub fn draw_settings(
                 d2d.draw_text(
                     &state.router_msg,
                     Rect::new(rx, y, rw, 18.0),
-                    &TextStyle::default().size(10.5).color(Color::white(0.76)).ellipsis(),
+                    &TextStyle::default()
+                        .size(10.5)
+                        .color(Color::white(0.76))
+                        .ellipsis(),
                 );
                 y += 22.0;
             }
@@ -2171,7 +2705,10 @@ fn group_label(d2d: &mut D2dEngine, x: f32, y: f32, w: f32, title: &str) -> f32 
     d2d.draw_text(
         title,
         Rect::new(x + 2.0, y, w - 4.0, 16.0),
-        &TextStyle::default().size(11.0).medium().color(Color::white(0.45)),
+        &TextStyle::default()
+            .size(11.0)
+            .medium()
+            .color(Color::white(0.45)),
     );
     y + 21.0
 }
@@ -2195,7 +2732,11 @@ fn grouped_toggle_row(
     let h = hits.register(
         id,
         row_r,
-        if disabled { CursorKind::Arrow } else { CursorKind::Pointer },
+        if disabled {
+            CursorKind::Arrow
+        } else {
+            CursorKind::Pointer
+        },
         None,
         input,
     );
@@ -2246,6 +2787,15 @@ fn grouped_toggle_row(
     } else {
         None
     }
+}
+
+fn pick_notch_background(hwnd: HwndHandle, ui: &UiSender) {
+    let u = ui.clone();
+    std::thread::spawn(move || {
+        if let Some(path) = system::notch_background_pick(hwnd) {
+            u.send(UiEvent::NotchBackgroundPicked(path));
+        }
+    });
 }
 
 fn pick_photo_bg(hwnd: HwndHandle, ui: &UiSender) {

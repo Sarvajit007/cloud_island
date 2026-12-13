@@ -4369,6 +4369,46 @@ pub fn delete_to_recycle_bin(path_str: &str) -> Result<(), String> {
     }
 }
 
+pub fn notch_background_pick(owner: HwndHandle) -> Option<String> {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::Controls::Dialogs::{
+        GetOpenFileNameW, OFN_FILEMUSTEXIST, OFN_NOCHANGEDIR, OFN_PATHMUSTEXIST, OPENFILENAMEW,
+    };
+
+    let mut file_buf = [0u16; 1024];
+    let filter: Vec<u16> = "Images (*.png;*.jpg;*.jpeg)\0*.png;*.jpg;*.jpeg\0\0"
+        .encode_utf16()
+        .collect();
+    let title = to_wide("Choose Notch Background Image");
+    let mut ofn = OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as u32,
+        hwndOwner: HWND(owner.0 as *mut _),
+        lpstrFilter: windows::core::PCWSTR(filter.as_ptr()),
+        lpstrFile: windows::core::PWSTR(file_buf.as_mut_ptr()),
+        nMaxFile: file_buf.len() as u32,
+        lpstrTitle: windows::core::PCWSTR(title.as_ptr()),
+        Flags: OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR,
+        ..Default::default()
+    };
+
+    if unsafe { GetOpenFileNameW(&mut ofn).as_bool() } {
+        let len = file_buf
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(file_buf.len());
+        let path = String::from_utf16_lossy(&file_buf[..len]);
+        let allowed = std::path::Path::new(&path)
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| matches!(e.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg"))
+            .unwrap_or(false);
+        if allowed {
+            return Some(path);
+        }
+    }
+    None
+}
+
 pub fn photo_pick(owner: HwndHandle) -> Option<String> {
     use windows::Win32::Foundation::HWND;
     use windows::Win32::UI::Controls::Dialogs::{

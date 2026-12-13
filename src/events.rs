@@ -310,7 +310,6 @@ pub enum UiEvent {
     HotkeyPttAbort { mode: PttAbortReason },
     HotkeyFinishPtt,
     HotkeyVoiceStop,
-    HotkeyOpenChat,
     HotkeyOpenAsk,
     HotkeyScreenAi,
     ScreenAiCaptured {
@@ -373,6 +372,7 @@ pub enum UiEvent {
     LiveUsageUpdated(LiveUsage),
     AiLimitsUpdated(Vec<AiLimitItem>),
     PhotoPicked(String),
+    NotchBackgroundPicked(String),
     OutsideClick,
     WindowBoundsResynced,
     RequestRedraw,

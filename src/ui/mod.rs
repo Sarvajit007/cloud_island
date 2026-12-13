@@ -29,7 +29,6 @@ use particles::ParticleBuffers;
 use popups::{draw_popup, popup_target_size, PopupState, PopupUiState};
 use serde_json::{Map, Value};
 use tabs::calendar::{draw_calendar, CalendarTabState};
-use tabs::conversation::{draw_conversation, ConvoTabState};
 use tabs::files::{draw_files, FilesSubTab, FilesTabState};
 use tabs::home::{
     draw_desk, draw_desk_time_picker, draw_glance, target_desk_size, target_glance_size,
@@ -46,6 +45,13 @@ use window::{FrameDirectives, UiApp};
 struct Spring {
     pos: f32,
     vel: f32,
+}
+
+#[derive(Default)]
+struct BackgroundAiState {
+    scroll_pending_bottom: bool,
+    sessions_open: bool,
+    next_run_id: u64,
 }
 
 impl Spring {
@@ -168,7 +174,7 @@ pub struct NotchApp {
     files_state: FilesTabState,
     music_state: MusicTabState,
     cal_state: CalendarTabState,
-    convo_state: ConvoTabState,
+    convo_state: BackgroundAiState,
     notifs_state: NotifsTabState,
     settings_state: SettingsTabState,
     popup_state: PopupUiState,
@@ -292,7 +298,7 @@ impl NotchApp {
             files_state: FilesTabState::default(),
             music_state: MusicTabState::default(),
             cal_state: CalendarTabState::default(),
-            convo_state: ConvoTabState::default(),
+            convo_state: BackgroundAiState::default(),
             notifs_state: NotifsTabState::default(),
             settings_state: SettingsTabState::default(),
             popup_state: PopupUiState::default(),
@@ -411,6 +417,9 @@ impl NotchApp {
             "photo" => {
                 self.custom_photo = val.as_str().unwrap_or("").to_string();
             }
+            "notchBackgroundImage" => {
+                self.settings.notch_background_image = val.as_str().unwrap_or("").to_string();
+            }
             "lrcOffsets" => {
                 self.lyrics.load_offsets_from_store(&self.svc.store);
             }
@@ -456,7 +465,6 @@ impl NotchApp {
                 &self.music_state,
             ),
             ActiveTab::Calendar => (520.0, 250.0),
-            ActiveTab::Conversation => (560.0, 308.0),
             ActiveTab::Notifs => (430.0, 260.0),
             ActiveTab::Settings => (644.0, 370.0),
         }
@@ -1110,18 +1118,6 @@ impl UiApp for NotchApp {
                 }
                 self.flush_pending_approval(now_ms);
             }
-            UiEvent::HotkeyOpenChat => {
-                self.last_interaction_ms = now_ms;
-                self.voice_live = false;
-                self.svc.voice.cancel_all_voice();
-                self.popup = PopupState::None;
-                self.is_open = true;
-                self.active_tab = ActiveTab::Conversation;
-                self.convo_state.input.multiline = true;
-                self.convo_state.input.rich_paste = true;
-                self.hits.focused_input = Some("input:convo_inp".to_string());
-                self.close_after_ms = None;
-            }
             UiEvent::HotkeyOpenAsk => {
                 self.last_interaction_ms = now_ms;
                 // Hard-stop any running or finishing Voice session so late STT/timeout events
@@ -1630,6 +1626,13 @@ impl UiApp for NotchApp {
                 let mut m = Map::new();
                 m.insert("avatar".to_string(), Value::String("photo".to_string()));
                 self.svc.store.patch_settings(Some(&self.svc.ui), m);
+            }
+            UiEvent::NotchBackgroundPicked(path) => {
+                self.settings.notch_background_image = path.clone();
+                self.svc.store.patch_settings(
+                    Some(&self.svc.ui),
+                    Map::from_iter([("notchBackgroundImage".to_string(), Value::String(path))]),
+                );
             }
             UiEvent::CaptureStatus(msg) => {
                 if let PopupState::Capture { status_msg, .. } = &mut self.popup {
@@ -2163,8 +2166,7 @@ impl UiApp for NotchApp {
                 | PopupState::AgentCalendarAlert { .. }
                 | PopupState::Approval { .. }
         );
-        let is_chat_tab = self.is_open && !is_popup && self.active_tab == ActiveTab::Conversation;
-        let glow = if self.voice_live || (is_chat_tab && self.convo_thinking) {
+        let glow = if self.voice_live {
             0.75
         } else if is_ai_popup {
             0.62
@@ -2183,6 +2185,17 @@ impl UiApp for NotchApp {
             accent,
             glow,
         );
+        if !self.settings.notch_background_image.is_empty() {
+            d2d.push_notch_clip(notch_rect, self.sp_br.pos.max(2.0), eff_ear, use_island_shell);
+            d2d.draw_image(
+                &self.settings.notch_background_image,
+                notch_rect,
+                self.sp_br.pos.max(2.0),
+                if is_glass { 0.42 } else { 0.52 },
+                true,
+            );
+            d2d.pop_layer();
+        }
         if self.music_glow_alpha > 0.004 {
             let glow_accent = self
                 .media
@@ -2209,15 +2222,7 @@ impl UiApp for NotchApp {
                 input.now_ms as f32 / 1000.0,
                 false,
             );
-        } else if is_chat_tab {
-            d2d.draw_ai_aurora_rim(
-                notch_rect,
-                self.sp_br.pos.max(2.0),
-                eff_ear,
-                use_island_shell,
-                input.now_ms as f32 / 1000.0,
-                true,
-            );
+        }
         }
 
         let mut want_escape = is_popup;
@@ -2260,8 +2265,6 @@ impl UiApp for NotchApp {
             if let Some(img_path) = pact.ask_ai_image_path {
                 self.popup = PopupState::None;
                 self.hits.focused_input = None;
-                self.is_open = true;
-                self.active_tab = ActiveTab::Conversation;
                 self.convo_state.scroll_pending_bottom = true;
                 let ui_prompt = "Look at this screenshot, explain / help solve it.";
                 let target_sid = self.active_session_id.clone();
@@ -2355,14 +2358,6 @@ impl UiApp for NotchApp {
                         },
                     });
                 });
-            } else if pact.open_chat {
-                self.popup = PopupState::None;
-                self.is_open = true;
-                self.active_tab = ActiveTab::Conversation;
-                self.convo_state.input.multiline = true;
-                self.convo_state.input.rich_paste = true;
-                self.hits.focused_input = Some("input:convo_inp".to_string());
-                self.close_after_ms = None;
             } else if pact.open_voice_settings {
                 self.popup = PopupState::None;
                 self.hits.focused_input = None;
@@ -2636,28 +2631,6 @@ impl UiApp for NotchApp {
                         input,
                     );
                 }
-                ActiveTab::Conversation => {
-                    draw_conversation(
-                        d2d,
-                        &mut self.hits,
-                        tab_rect,
-                        &self.settings,
-                        &self.custom_photo,
-                        &self.convo,
-                        &self.chat_sessions,
-                        &self.active_session_id,
-                        self.convo_thinking,
-                        &self.convo_live_cmd,
-                        self.convo_live_running,
-                        self.convo_live_ok,
-                        self.voice_live,
-                        &mut self.convo_state,
-                        &mut self.comp_renderer,
-                        &mut self.comp_state,
-                        &self.svc,
-                        input,
-                    );
-                }
                 ActiveTab::Notifs => {
                     draw_notifs(
                         d2d,
@@ -2720,7 +2693,6 @@ impl UiApp for NotchApp {
                                 (ActiveTab::Files, "files"),
                                 (ActiveTab::Music, "music"),
                                 (ActiveTab::Calendar, "cal"),
-                                (ActiveTab::Conversation, "conversation"),
                             ]
                             .into_iter()
                             .filter(|(t, k)| {

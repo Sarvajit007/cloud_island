@@ -1294,7 +1294,7 @@ impl D2dEngine {
         }
     }
 
-    /// Draws DeskNotch's soft cyan/indigo/violet glowing bottom aurora rim for Ask (`Ctrl+Alt+C`), Voice AI, and subtle Chat AI edge tint.
+    /// Draws DeskNotch's soft cyan/indigo/violet glowing bottom aurora rim for Ask (`Ctrl+Alt+C`), Voice AI, and subtle AI edge tint.
     pub fn draw_ai_aurora_rim(
         &mut self,
         rect: Rect,
@@ -1318,7 +1318,7 @@ impl D2dEngine {
 
         let shift = phase.sin() * (rect.w * 0.08);
         if subtle_thin {
-            // Whisper-thin cyan/indigo/violet edge glow along the bottom edge for Chat AI tab
+            // Whisper-thin cyan/indigo/violet edge glow along the bottom edge for AI activity
             self.fill_radial_glow(
                 rect.center_x() - rect.w * 0.16 + shift,
                 rect.bottom() + 2.0,
