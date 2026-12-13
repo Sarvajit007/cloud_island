@@ -2223,7 +2223,6 @@ impl UiApp for NotchApp {
                 false,
             );
         }
-        }
 
         let mut want_escape = is_popup;
 
