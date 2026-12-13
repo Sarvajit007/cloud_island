@@ -628,9 +628,10 @@ async fn ask_manus(ep: &AiProviderEndpoint, prompt: &str) -> Result<String, Stri
         if !(200..300).contains(&status) {
             return Err(manus_error(&messages_body, status));
         }
+        let messages_value = serde_json::from_str::<Value>(&messages_body).ok();
         if let Some(text) = manus_latest_assistant_text(&messages_body) {
-            let status_text = serde_json::from_str::<Value>(&messages_body)
-                .ok()
+            let status_text = messages_value
+                .as_ref()
                 .and_then(|v| v.get("messages").and_then(Value::as_array))
                 .and_then(|ms| ms.iter().find_map(|m| m.get("status_update")))
                 .and_then(|s| s.get("agent_status"))
@@ -641,8 +642,8 @@ async fn ask_manus(ep: &AiProviderEndpoint, prompt: &str) -> Result<String, Stri
                 return Ok(text);
             }
         }
-        let failed = serde_json::from_str::<Value>(&messages_body)
-            .ok()
+        let failed = messages_value
+            .as_ref()
             .and_then(|v| {
                 v.get("messages")
                     .and_then(Value::as_array)
